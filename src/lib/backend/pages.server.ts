@@ -38,6 +38,58 @@ const HOME_DESC =
 
 type Meta = { title: string; desc: string; type?: string | undefined; img?: string | undefined; robots?: string | undefined };
 
+
+/** Address part of a tool box ("Transfer Fee" -> "transfer-fee"); same rule as the website script. */
+const toolSlug = (b: Json): string => slugify(String(b?.title || ""));
+
+/** Real tool box for /tools/<slug> (boxes that only link to another website are not pages of this site). */
+const findTool = (d: Json, slug: string): Json | undefined => (d.boxes || []).find((x: Json) => x && toolSlug(x) === slug);
+
+/** Pulls readable text out of a tool's HTML code: first heading, paragraph-style sentences, and all headings. */
+function toolFacts(b: Json): { h1: string; lead: string; heads: string[]; paras: string[] } {
+  const code = String(b?.code || "")
+    .replace(/<(script|style|svg|noscript)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+  const grab = (re: RegExp, max: number): string[] => {
+    const out: string[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(code)) && out.length < max) {
+      const t = plain(m[1]!.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")).trim();
+      if (t.length > 2 && !out.includes(t)) out.push(t);
+    }
+    return out;
+  };
+  const heads = grab(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi, 12);
+  const paras = grab(/<(?:p|li)[^>]*>([\s\S]*?)<\/(?:p|li)>/gi, 20).filter((t) => t.length > 25);
+  const metaDesc = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i.exec(code)?.[1];
+  return { h1: heads[0] || "", lead: (metaDesc || paras[0] || "").trim(), heads, paras };
+}
+
+/** Title / description of a tool page: the admin's own fields first, then what the tool itself says, the disclaimer last. */
+function toolSeo(b: Json): { name: string; desc: string } {
+  const f = toolFacts(b);
+  const name = String(b.seoTitle || "").trim() || String(b.title || "Tool");
+  const desc = (String(b.seoDesc || "").trim() || f.lead || plain(b.about) || String(b.dis || "")).replace(/\s+/g, " ").slice(0, 155);
+  return { name, desc };
+}
+
+/** YouTube id from a pasted link or embed code (used for the video's picture in Google and WhatsApp previews). */
+function ytId(u: unknown): string {
+  const m = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(String(u || ""));
+  return m ? m[1]! : /^[\w-]{11}$/.test(String(u || "").trim()) ? String(u).trim() : "";
+}
+const videoThumb = (v: Json, origin: string): string => absImg(v.thumb, origin) || (ytId(v.url) ? `https://i.ytimg.com/vi/${ytId(v.url)}/hqdefault.jpg` : "");
+const isGuideVid = (v: Json): boolean => !!v && !!v.pub && !!v.guide && !!v.slug && !!String(v.url || "").trim();
+const isPlainVid = (v: Json): boolean => !!v && !!v.pub && !v.guide && !!String(v.url || "").trim();
+const guideVid = (d: Json, slug: string | undefined): Json | undefined => (d.vids || []).find((x: Json) => isGuideVid(x) && x.slug === slug);
+const vidSeo = (v: Json): { name: string; desc: string } => ({
+  name: String(v.seoTitle || "").trim() || String(v.title || "Video"),
+  desc: (String(v.seoDesc || "").trim() || plain(v.desc)).replace(/\s+/g, " ").slice(0, 155),
+});
+
+/** Only the tool's real page has an address of its own; /tools/<tool>/admin and other tabs stay out of search. */
+const isToolMain = (path: string): boolean => /^\/tools\/[^/]+$/.test(normPath(path));
+
 function pageMeta(d: Json, path: string, origin: string): Meta {
   const title = String(d.title || "Maskan Estates");
   const seo = (d.seo || {}) as Json;
@@ -78,9 +130,17 @@ function pageMeta(d: Json, path: string, origin: string): Meta {
     }
     return { ...def, title: tpl("Projects"), desc: `Projects by ${title}: photos and details, grouped by category.` };
   }
+  if (a === "guide" && b) {
+    const v = guideVid(d, b);
+    if (v) {
+      const vs = vidSeo(v);
+      return { title: tpl(vs.name), desc: vs.desc || def.desc, type: "video.other", img: videoThumb(v, origin) || def.img };
+    }
+  }
+  if (a === "guide") return { ...def, title: tpl("Guide"), desc: `Step-by-step video guides for DHA Multan plot owners and buyers from ${title}.` };
   if (a === "videos" && b) {
     const v = (d.vids || []).find((x: Json) => x.slug === b);
-    if (v) return { title: tpl(v.title), desc: plain(v.desc).slice(0, 155) || def.desc, type: "video.other", img: absImg(v.thumb, origin) || def.img };
+    if (v) { const vs = vidSeo(v); return { title: tpl(vs.name), desc: vs.desc || def.desc, type: "video.other", img: videoThumb(v, origin) || def.img }; }
   }
   if (a === "videos") return { ...def, title: tpl("Videos"), desc: `Watch ${title} videos, played from our official channels.` };
   if (a === "gallery") return { ...def, title: tpl("Gallery"), desc: `Photo gallery from ${title}.` };
@@ -95,8 +155,14 @@ function pageMeta(d: Json, path: string, origin: string): Meta {
     if (f) return { title: tpl(f.t), desc: plain(f.s || f.body).slice(0, 155) || def.desc, img: absImg(f.img, origin) || def.img };
   }
   if (a === "tools" && b) {
-    const t = (d.boxes || []).find((x: Json) => slugify(String(x.title || "")) === b);
-    if (t) return { ...def, title: tpl(t.title), desc: String(t.dis || def.desc) };
+    const t = findTool(d, b);
+    if (t) {
+      const ts = toolSeo(t);
+      const m: Meta = { ...def, title: tpl(ts.name), desc: ts.desc || def.desc, img: absImg(t.seoImg, origin) || def.img };
+      // Sub-pages such as /tools/<tool>/admin are private tabs, never for search results.
+      if (segs.length > 2) m.robots = "noindex,nofollow";
+      return m;
+    }
   }
   const pg = (d.pages || []).find((x: Json) => x.slug === a && x.pub);
   if (pg) return { ...def, title: tpl(pg.title), desc: plain(pg.body).slice(0, 155) || def.desc };
@@ -182,7 +248,7 @@ const isoDate = (v: unknown): string | undefined => {
   return m && !Number.isNaN(Date.parse(m[1]!)) ? m[1] : undefined;
 };
 
-const STATIC_PAGES = ["newsflash", "projects", "doc", "videos", "gallery", "faqs"];
+const STATIC_PAGES = ["newsflash", "projects", "doc", "videos", "guide", "gallery", "faqs"];
 
 /**
  * True when the address is a page the website really has (it mirrors parsePath() in site.html).
@@ -200,6 +266,7 @@ function isKnownPath(d: Json, rawPath: string): boolean {
   if (a === "projects" && n === 2) return projectCategories(d).some((x) => x.slug === b);
   if (a === "projects" && n === 3) return publishedProjects(d).some((x: Json) => x.slug === c);
   if (a === "videos" && n === 2) return (d.vids || []).some((x: Json) => x && x.pub && x.slug === b);
+  if (a === "guide" && n === 2) return !!guideVid(d, b);
   if (a === "featured" && n === 2) return (d.slides || []).some((x: Json) => x && x.slug === b);
   if (a === "faqs" && n === 2) {
     const ok = new Set((d.faqCats || []).filter((x: Json) => x && x.pub !== false).map((x: Json) => String(x.id)));
@@ -207,7 +274,7 @@ function isKnownPath(d: Json, rawPath: string): boolean {
       (f: Json) => f && f.hide === true && f.pub !== false && f.slug === b && ok.has(String(f.cat)) && String(f.q || "").trim() && faqText(f.a),
     );
   }
-  if (a === "tools" && (n === 2 || n === 3)) return (d.boxes || []).some((x: Json) => slugify(String(x.title || "")) === b);
+  if (a === "tools" && (n === 2 || n === 3)) return !!findTool(d, b!);
   return false;
 }
 
@@ -270,10 +337,18 @@ function breadcrumbJsonLd(d: Json, path: string, origin: string): string {
       if (!pj) return "";
       trail.push([String(pj.title), "/projects/" + b + "/" + c]);
     }
+  } else if (a === "guide" && segs.length === 2) {
+    const v = guideVid(d, b);
+    if (!v) return "";
+    trail.push(["Guide", "/guide"], [vidSeo(v).name, "/guide/" + b]);
   } else if (a === "videos" && segs.length === 2) {
     const v = (d.vids || []).find((x: Json) => x && x.pub && x.slug === b);
     if (!v) return "";
     trail.push(["Videos", "/videos"], [String(v.title), "/videos/" + b]);
+  } else if (a === "tools" && segs.length === 2) {
+    const t = findTool(d, b!);
+    if (!t) return "";
+    trail.push([toolSeo(t).name, "/tools/" + b]);
   } else if (a === "faqs" && segs.length === 2) {
     const q = (d.faqs || []).find((x: Json) => x && x.hide === true && x.pub !== false && x.slug === b);
     if (!q) return "";
@@ -308,6 +383,71 @@ function articleJsonLd(d: Json, path: string, origin: string): string {
   });
 }
 
+/** Guide video pages: VideoObject schema (name, description, picture, embed address). */
+function videoJsonLd(d: Json, path: string, origin: string): string {
+  const segs = normPath(path).split("/").filter(Boolean).map(safeDecode);
+  if (segs[0] !== "guide" || segs.length !== 2) return "";
+  const v = guideVid(d, segs[1]);
+  if (!v) return "";
+  const vs = vidSeo(v);
+  const thumb = videoThumb(v, origin);
+  const id = ytId(v.url);
+  const up = isoDate(v.date);
+  if (!thumb) return "";
+  return ldScript({
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: vs.name,
+    description: vs.desc || vs.name,
+    thumbnailUrl: [thumb],
+    ...(up ? { uploadDate: up } : {}),
+    ...(id ? { embedUrl: `https://www.youtube-nocookie.com/embed/${id}` } : {}),
+    mainEntityOfPage: origin + "/guide/" + encodeURI(segs[1]!),
+  });
+}
+
+/** Tool pages: tells Google the page is a free web tool (schema.org WebApplication). */
+function toolJsonLd(d: Json, path: string, origin: string): string {
+  if (!isToolMain(path)) return "";
+  const t = findTool(d, safeDecode(normPath(path).slice(7)));
+  if (!t || (t.ext && t.extm !== "embed")) return "";
+  const ts = toolSeo(t);
+  const img = absImg(t.seoImg, origin) || absImg(d.seo?.og, origin);
+  return ldScript({
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: ts.name,
+    description: ts.desc,
+    url: origin + encodeURI(normPath(path)),
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any (web browser)",
+    inLanguage: "en",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "PKR" },
+    isPartOf: { "@id": origin + "/#website" },
+    ...(img ? { image: img } : {}),
+  });
+}
+
+/** Text of a tool page for visitors and bots without JavaScript (the tool itself runs inside an iframe). */
+function toolArticle(d: Json, path: string): string {
+  if (!isToolMain(path)) return "";
+  const t = findTool(d, safeDecode(normPath(path).slice(7)));
+  if (!t) return "";
+  const f = toolFacts(t);
+  const ts = toolSeo(t);
+  const about = String(t.about || "").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  const paras = about.length ? about : f.paras.slice(0, 8);
+  const heads = f.heads.slice(1, 9);
+  const body = [
+    `<h1>${esc(ts.name)}</h1>`,
+    ts.desc ? `<p>${esc(ts.desc)}</p>` : "",
+    ...paras.map((x) => `<p>${esc(x)}</p>`),
+    heads.length ? `<ul>${heads.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "",
+    t.dis ? `<p>${esc(t.dis)}</p>` : "",
+  ].join("");
+  return `<noscript><article>${body}</article></noscript>`;
+}
+
 /**
  * Plain links to the main pages, placed in <noscript>. The website draws its own menu with
  * JavaScript, so crawlers and link-preview bots that do not run scripts still find every page.
@@ -316,7 +456,10 @@ function crawlNav(d: Json): string {
   const links: [string, string][] = [["Home", "/"], ["Newsflash", "/newsflash"], ["Projects", "/projects"]];
   for (const c of projectCategories(d)) links.push([c.name, "/projects/" + c.slug]);
   links.push(["Documents", "/doc"]);
-  if ((d.vids || []).some((v: Json) => v && v.pub && v.url)) links.push(["Videos", "/videos"]);
+  for (const b of d.boxes || []) if (b && b.title && !(b.ext && b.extm !== "embed")) links.push([toolSeo(b).name, "/tools/" + toolSlug(b)]);
+  if ((d.vids || []).some(isPlainVid)) links.push(["Videos", "/videos"]);
+  const gv = (d.vids || []).filter(isGuideVid);
+  if (gv.length) links.push(["Guide", "/guide"], ...gv.slice(0, 40).map((v: Json): [string, string] => [vidSeo(v).name, "/guide/" + v.slug]));
   if ((d.gal || []).some((g: Json) => g && g.pub && g.img)) links.push(["Gallery", "/gallery"]);
   if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) links.push(["FAQs", "/faqs"]);
   for (const p of d.pages || []) if (p && p.pub && p.kind !== "link" && p.slug) links.push([String(p.title || p.slug), "/" + p.slug]);
@@ -331,7 +474,9 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
   const seo = (d.seo || {}) as Json;
   // One address per page: "/projects/" and "/projects" share the same canonical.
   const cpath = normPath(path);
-  const url = origin + (cpath === "/" ? "/" : encodeURI(cpath));
+  const vslug = /^\/videos\/([^/]+)$/.exec(cpath)?.[1];
+  const gcopy = vslug && guideVid(d, safeDecode(vslug)) ? "/guide/" + vslug : "";
+  const url = origin + (cpath === "/" ? "/" : encodeURI(gcopy || cpath));
   const isAdmin = m.robots === "noindex,nofollow" || !known;
   const out = [
     `<meta name="robots" content="${!known ? "noindex,follow" : m.robots || "index,follow,max-image-preview:large"}">`,
@@ -361,7 +506,7 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
       const src = first && typeof first.img === "string" ? absImg(first.img, origin) : "";
       if (src) out.push(`<link rel="preload" as="image" href="${esc(src)}" fetchpriority="high">`);
     }
-    out.push(breadcrumbJsonLd(d, fp, origin), articleJsonLd(d, fp, origin));
+    out.push(breadcrumbJsonLd(d, fp, origin), articleJsonLd(d, fp, origin), toolJsonLd(d, fp, origin), videoJsonLd(d, fp, origin));
     if (fp === "/faqs" || fp.startsWith("/faqs/")) {
       const ld = faqJsonLd(d, fp === "/faqs" ? undefined : safeDecode(fp.slice(6)));
       if (ld) out.push(`<script type="application/ld+json">${ld}</script>`);
@@ -389,6 +534,12 @@ export function hostRedirect(request: Request): Response | null {
 }
 
 let bootMemo: { key: string; view: Json; boot: string } | null = null;
+
+function cacheControl(view: Json, cacheable: boolean): string {
+  const raw = Number((view?.perf as Json | undefined)?.edgeCache);
+  const sec = Number.isFinite(raw) ? Math.max(0, Math.min(3600, Math.floor(raw))) : 60;
+  return cacheable && sec > 0 ? `public, max-age=0, s-maxage=${sec}, stale-while-revalidate=300` : "no-cache";
+}
 
 export async function renderSite(request: Request): Promise<Response> {
   const moved = hostRedirect(request);
@@ -429,7 +580,7 @@ export async function renderSite(request: Request): Promise<Response> {
 
   html = html.replace(
     "</title>",
-    '</title>\n<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    '</title>\n<link rel="icon" href="/favicon.ico?v=2" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png?v=2">\n<link rel="icon" type="image/png" sizes="512x512" href="/favicon-512.png?v=2">\n<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">',
   );
   if (view) {
     const m: Meta = known ? pageMeta(view, path, origin) : { title: "Page not found | " + String(view.title || "Maskan Estates"), desc: "", robots: "noindex,follow" };
@@ -437,7 +588,16 @@ export async function renderSite(request: Request): Promise<Response> {
       .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(m.title)}</title>`)
       .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${esc(m.desc)}">`)
       .replace("<!--SEO-HEAD-->", () => seoHead(view, path, origin, known))
-      .replace("<body>", () => "<body>" + (known && !isAdmin ? crawlNav(view) : ""));
+      .replace(
+        "<body>",
+        () =>
+          "<body>" +
+          (known && !isAdmin
+            ? crawlNav(view) + toolArticle(view, path)
+            : !known
+              ? `<noscript><h1>Page not found (404)</h1><p>This page does not exist or is no longer published.</p>${crawlNav(view)}</noscript>`
+              : ""),
+      );
     const boot = memoBoot;
     // The locked admin page gets no embedded copy at all: it fetches the full site with the key.
     html = html.replace("<!--SITE-DATA-->", () => (locked && isAdmin ? "" : `<script id="site-boot" type="application/json">${boot}</script>`));
@@ -447,7 +607,9 @@ export async function renderSite(request: Request): Promise<Response> {
 
   const headers: Record<string, string> = {
     "content-type": "text/html; charset=utf-8",
-    "cache-control": "no-cache",
+    // Public pages may be kept briefly by Cloudflare / browsers' shared caches (seconds set in Admin > Optimise & speed,
+    // default 60); the admin panel and 404 pages are never cached. Visitors always revalidate (max-age=0).
+    "cache-control": cacheControl(view, known && !isAdmin),
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "permissions-policy": "camera=(), microphone=(), geolocation=()",
@@ -475,12 +637,13 @@ export async function renderSitemap(request: Request): Promise<Response> {
   };
   for (const p of ["/", "/newsflash", "/doc"]) add(p);
   // Empty listing pages stay out of the sitemap (they would be thin pages).
-  if ((d.vids || []).some((v: Json) => v && v.pub && v.url)) add("/videos");
+  if ((d.vids || []).some(isPlainVid)) add("/videos");
+  if ((d.vids || []).some(isGuideVid)) add("/guide");
   if ((d.gal || []).some((g: Json) => g && g.pub && g.img)) add("/gallery");
   for (const p of d.pages || []) if (p.pub && p.kind !== "link" && p.slug) add("/" + p.slug);
-  for (const b of d.boxes || []) if (b.title && !(b.ext && b.extm !== "embed")) add("/tools/" + slugify(String(b.title)));
+  for (const b of d.boxes || []) if (b.title && !(b.ext && b.extm !== "embed")) add("/tools/" + toolSlug(b));
   for (const a of d.arts || []) if (a.pub && a.slug) add("/newsflash/" + a.slug, isoDate(a.date));
-  for (const v of d.vids || []) if (v.pub && v.slug) add("/videos/" + v.slug, isoDate(v.date));
+  for (const v of d.vids || []) if (v.pub && v.slug) add((v.guide ? "/guide/" : "/videos/") + v.slug, isoDate(v.date));
   for (const p of projectSitemapPaths(d)) add(p);
   if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) add("/faqs");
   for (const f of d.faqs || []) if (f && f.pub !== false && f.hide === true && f.slug && String(f.q || "").trim() && faqText(f.a)) add("/faqs/" + f.slug);
@@ -499,7 +662,20 @@ export function renderRobots(request: Request): Response {
   const moved = hostRedirect(request);
   if (moved) return moved;
   const origin = new URL(request.url).origin;
-  const body = ["User-agent: *", "Allow: /", "Disallow: /admin", "", `Sitemap: ${origin}/sitemap.xml`, ""].join("\n");
+  // Everything public stays open (pages, /media photos, /guide, /tools). Closed: the admin panel, each tool's private
+  // admin tab and the data endpoints; the two endpoints that visitors' pages read stay open so Google can render them.
+  const body = [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /admin",
+    "Disallow: /tools/*/admin",
+    "Disallow: /api/",
+    "Allow: /api/reviews",
+    "Allow: /api/tool-data",
+    "",
+    `Sitemap: ${origin}/sitemap.xml`,
+    "",
+  ].join("\n");
   return new Response(request.method === "HEAD" ? null : body, {
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" },
   });
@@ -528,12 +704,13 @@ export async function renderLlms(request: Request): Promise<Response> {
   out.push(line("Newsflash", "/newsflash", "Summaries of public notices, with links to the issuing source"));
   if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) out.push(line("FAQs", "/faqs", "Answers to common questions"));
   out.push(line("Documents", "/doc", "Property checklists and document templates"));
-  if ((d.vids || []).some((v: Json) => v && v.pub && v.url)) out.push(line("Videos", "/videos"));
+  if ((d.vids || []).some(isPlainVid)) out.push(line("Videos", "/videos"));
+  if ((d.vids || []).some(isGuideVid)) out.push(line("Guide", "/guide", "Video guides with step-by-step explanations"));
   if ((d.gal || []).some((g: Json) => g && g.pub && g.img)) out.push(line("Gallery", "/gallery"));
   const tools = (d.boxes || []).filter((b: Json) => b && b.title && !(b.ext && b.extm !== "embed"));
   if (tools.length) {
     out.push("", "## Calculators and tools", "");
-    for (const b of tools.slice(0, 30)) out.push(line(b.title, "/tools/" + slugify(String(b.title)), plain(b.dis).slice(0, 120)));
+    for (const b of tools.slice(0, 30)) out.push(line(toolSeo(b).name, "/tools/" + toolSlug(b), toolSeo(b).desc));
   }
   const arts = (d.arts || []).filter((x: Json) => x && x.pub && x.slug).slice(0, 30);
   if (arts.length) {
