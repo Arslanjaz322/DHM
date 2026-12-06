@@ -985,7 +985,7 @@ function updateSaveBar(){
 }
 const queueBar=()=>{clearTimeout(bT);bT=setTimeout(updateSaveBar,300)};
 window.addEventListener('beforeunload',e=>{if(S.admin&&snap()!==SAVED){saveLocal();e.preventDefault();e.returnValue=''}});
-let BOOT=null;try{const el=document.getElementById('site-boot');if(el)BOOT=JSON.parse(el.textContent)}catch(_){}
+let BOOT=window.__SITE_BOOT||null;try{if(!BOOT){const el=document.getElementById('site-boot');if(el)BOOT=JSON.parse(el.textContent)}}catch(_){}
 async function boot(){
   let rec=null,remote=null;
   try{rec=JSON.parse(LS.get('maskan_site')||'null')}catch(e){}

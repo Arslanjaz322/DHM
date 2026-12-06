@@ -23,7 +23,6 @@ const appSplit = (() => {
   const html = siteHtmlRaw.slice(0, i) + '<div id="savebar"></div>\n\n<script src="/app.js?v=' + ver + '"></script>' + siteHtmlRaw.slice(end + "</script>".length);
   return { html, js, ver };
 })();
-const siteHtml = appSplit.html;
 
 /** Serves the website script as a file (cached for a year; the address changes whenever the script does). */
 export function serveAppJs(request: Request): Response {
@@ -31,6 +30,47 @@ export function serveAppJs(request: Request): Response {
   return new Response(request.method === "HEAD" ? null : appSplit.js, {
     headers: {
       "content-type": "text/javascript; charset=utf-8",
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+/**
+ * The page's styles (about 48 KB) used to be written into every page as two <style> blocks. They now live in
+ * their own file, /app.css?v=<hash>, kept by browsers for a year, so the HTML is much smaller and the share of
+ * real text in it (the "text-HTML ratio" SEO audits measure) is much higher. The rules and their order are unchanged.
+ * If the blocks cannot be found, the page simply keeps them inline as before.
+ */
+const cssSplit = (() => {
+  const headEnd = appSplit.html.indexOf("</head>");
+  if (headEnd < 0) return { html: appSplit.html, css: "", ver: "" };
+  const head = appSplit.html.slice(0, headEnd);
+  const re = /<style>([\s\S]*?)<\/style>\n?/g;
+  let css = "";
+  let first = -1;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(head))) {
+    if (first < 0) first = m.index;
+    css += m[1] + "\n";
+  }
+  if (first < 0 || css.length < 1000) return { html: appSplit.html, css: "", ver: "" };
+  let h = 0x811c9dc5;
+  for (let k = 0; k < css.length; k++) {
+    h ^= css.charCodeAt(k);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  const ver = h.toString(16) + "-" + css.length.toString(36);
+  const newHead = head.replace(re, () => "").slice(0, first) + '<link rel="stylesheet" href="/app.css?v=' + ver + '">\n' + head.replace(re, () => "").slice(first);
+  return { html: newHead + appSplit.html.slice(headEnd), css, ver };
+})();
+const siteHtml = cssSplit.html;
+
+/** Serves the website styles as a file (cached for a year; the address changes whenever the styles do). */
+export function serveAppCss(request: Request): Response {
+  if (!cssSplit.css) return new Response("Not found", { status: 404 });
+  return new Response(request.method === "HEAD" ? null : cssSplit.css, {
+    headers: {
+      "content-type": "text/css; charset=utf-8",
       "cache-control": "public, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
     },
@@ -388,7 +428,7 @@ function crawlNav(d: Json): string {
   for (const p of d.pages || []) if (p && p.pub && p.kind !== "link" && p.slug) links.push([String(p.title || p.slug), "/" + p.slug]);
   for (const p of publishedProjects(d)) links.push([String(p.title), projectPath(d, p)]);
   for (const a of (d.arts || []).filter((x: Json) => x && x.pub && x.slug).slice(0, 25)) links.push([String(a.title), "/newsflash/" + a.slug]);
-  const li = links.slice(0, 120).map(([t, u]) => `<li><a href="${esc(encodeURI(u))}">${esc(t)}</a></li>`);
+  const li = links.slice(0, 60).map(([t, u]) => `<li><a href="${esc(encodeURI(u))}">${esc(t)}</a></li>`);
   return `<noscript><nav aria-label="Site pages"><ul>${li.join("")}</ul></nav></noscript>`;
 }
 
@@ -586,7 +626,54 @@ export function stripAppSchema(html: string): string {
   );
 }
 
-let bootMemo: { key: string; view: Json; boot: string } | null = null;
+let bootMemo: { key: string; view: Json; boot: string; ver: string } | null = null;
+
+/**
+ * The visitor copy of the site (published content) and its JSON text, built once per saved version and reused by
+ * every request on this Worker instance (stringifying up to ~1.9 MB on each page view is what costs CPU time).
+ */
+async function getBoot(): Promise<{ site: Awaited<ReturnType<typeof readSiteCached>>; locked: boolean; view: Json; boot: string; ver: string }> {
+  let site: Awaited<ReturnType<typeof readSiteCached>> = null;
+  try {
+    site = await readSiteCached();
+  } catch (e) {
+    console.error("could not read site data", e);
+  }
+  // Once ADMIN_KEY is set, the HTML only ever carries the published copy of the site (no drafts); the admin
+  // page then loads the full copy itself, sending the key (a page navigation cannot carry it).
+  const locked = adminKeyConfigured();
+  if (!site?.data) return { site, locked, view: null, boot: "", ver: "" };
+  const key = site.savedAt + "|" + (locked ? 1 : 0);
+  if (!bootMemo || bootMemo.key !== key) {
+    const v: Json = locked ? publicView(site.data) : site.data;
+    const boot = JSON.stringify({ data: v, savedAt: site.savedAt })
+      .replace(/</g, "\\u003c")
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
+    bootMemo = { key, view: v, boot, ver: String(site.savedAt).replace(/[^0-9a-z]/gi, "") + (locked ? "l" : "u") + "-" + boot.length.toString(36) };
+  }
+  return { site, locked, view: bootMemo.view, boot: bootMemo.boot, ver: bootMemo.ver };
+}
+
+/**
+ * The site's published content used to be written into every page as a block of up to ~1.9 MB of JSON, which made
+ * the real text a tiny share of each page (a "low text-HTML ratio"). It now comes as a small script file,
+ * /boot.js?v=<version>, loaded right before the website script and cached by the browser. The page reads it
+ * exactly as it read the inline block, so the visitor still gets the content on the first paint.
+ */
+export async function serveBootJs(request: Request): Promise<Response> {
+  const { view, boot, ver } = await getBoot();
+  if (!view) return new Response("Not found", { status: 404 });
+  const asked = new URL(request.url).searchParams.get("v");
+  return new Response(request.method === "HEAD" ? null : `window.__SITE_BOOT=${boot};`, {
+    headers: {
+      "content-type": "text/javascript; charset=utf-8",
+      // Only a request for the current version is cached for long; an old address is always answered fresh.
+      "cache-control": asked === ver ? "public, max-age=31536000, immutable" : "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
 
 export async function renderSite(request: Request): Promise<Response> {
   const moved = hostRedirect(request);
@@ -595,33 +682,8 @@ export async function renderSite(request: Request): Promise<Response> {
   const origin = url.origin;
   const path = url.pathname;
   let html = siteHtml;
-  let site: Awaited<ReturnType<typeof readSiteCached>> = null;
-  try {
-    site = await readSiteCached();
-  } catch (e) {
-    console.error("could not read site data", e);
-  }
   const isAdmin = path === "/admin" || path.startsWith("/admin/");
-  // Once ADMIN_KEY is set, the HTML only ever carries the published copy of the site (no drafts); the admin
-  // page then loads the full copy itself, sending the key (a page navigation cannot carry it).
-  const locked = adminKeyConfigured();
-  // The visitor copy of the site and its JSON text are built once per saved version and reused by every
-  // visitor on this Worker instance (stringifying up to ~1.9 MB on each page view is what costs CPU time).
-  let memoBoot = "";
-  let view: Json = null;
-  if (site?.data) {
-    const key = site.savedAt + "|" + (locked ? 1 : 0);
-    if (!bootMemo || bootMemo.key !== key) {
-      const v: Json = locked ? publicView(site.data) : site.data;
-      const boot = JSON.stringify({ data: v, savedAt: site.savedAt })
-        .replace(/</g, "\\u003c")
-        .replace(/\u2028/g, "\\u2028")
-        .replace(/\u2029/g, "\\u2029");
-      bootMemo = { key, view: v, boot };
-    }
-    view = bootMemo.view;
-    memoBoot = bootMemo.boot;
-  }
+  const { locked, view, ver: bootVer } = await getBoot();
   // Unknown addresses get a real 404 status (only when the site data could be read, so a database hiccup never 404s real pages).
   const known = !view || isKnownPath(view, path);
 
@@ -637,9 +699,13 @@ export async function renderSite(request: Request): Promise<Response> {
       .replace("<!--SEO-HEAD-->", () => seoHead(view, path, origin, known))
       .replace("<body>", () => "<body>" + (known && !isAdmin ? crawlNav(view) : ""))
       .replace('<div class="frame" id="frame"></div>', () => `<div class="frame" id="frame">${known && !isAdmin ? staticContent(view, path, origin) : ""}</div>`);
-    const boot = memoBoot;
     // The locked admin page gets no embedded copy at all: it fetches the full site with the key.
-    html = html.replace("<!--SITE-DATA-->", () => (locked && isAdmin ? "" : `<script id="site-boot" type="application/json">${boot}</script>`));
+    // Everyone else gets the content as a cached script file, loaded just before the website script.
+    const bootTag = locked && isAdmin ? "" : `<script src="/boot.js?v=${bootVer}"></script>\n`;
+    html = html.replace("<!--SITE-DATA-->", "");
+    html = html.includes('<script src="/app.js?v=')
+      ? html.replace('<script src="/app.js?v=', () => bootTag + '<script src="/app.js?v=')
+      : html.replace("</body>", () => bootTag + "</body>");
   } else {
     html = html.replace("<!--SEO-HEAD-->", isAdmin ? '<meta name="robots" content="noindex,nofollow">' : DEFAULT_TAGS);
   }

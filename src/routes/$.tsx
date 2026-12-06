@@ -22,6 +22,14 @@ async function handle(request: Request): Promise<Response> {
     const { serveAppJs } = await import("@/lib/backend/pages.server");
     return serveAppJs(request);
   }
+  if (path === "/app.css") {
+    const { serveAppCss } = await import("@/lib/backend/pages.server");
+    return serveAppCss(request);
+  }
+  if (path === "/boot.js") {
+    const { serveBootJs } = await import("@/lib/backend/pages.server");
+    return serveBootJs(request);
+  }
   if (path === "/robots.txt") {
     const { renderRobots } = await import("@/lib/backend/pages.server");
     return renderRobots(request);
