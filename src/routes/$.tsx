@@ -18,6 +18,10 @@ async function handle(request: Request): Promise<Response> {
     const { serveTool } = await import("@/lib/backend/tools.server");
     return serveTool(request, path.slice(7));
   }
+  if (path === "/app.js") {
+    const { serveAppJs } = await import("@/lib/backend/pages.server");
+    return serveAppJs(request);
+  }
   if (path === "/robots.txt") {
     const { renderRobots } = await import("@/lib/backend/pages.server");
     return renderRobots(request);

@@ -109,3 +109,15 @@ describe("public view of the site", () => {
     expect(site.arts).toHaveLength(3); // the original is not modified
   });
 });
+
+import { stripAppSchema } from "@/lib/backend/pages.server";
+
+describe("tool page structured data", () => {
+  it("removes application schema but keeps other structured data", () => {
+    const app = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Doc Print"}</script>';
+    const crumb = '<script type="application/ld+json">{"@type":"BreadcrumbList","itemListElement":[]}</script>';
+    const out = stripAppSchema("<head>" + app + "\n" + crumb + "</head>");
+    expect(out).not.toContain("SoftwareApplication");
+    expect(out).toContain("BreadcrumbList");
+  });
+});
