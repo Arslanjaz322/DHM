@@ -1512,10 +1512,11 @@ function applyHead(){
   try{applyIcon()}catch(_){}
   const m=pageMeta(),url=DOMAIN+location.pathname;
   document.title=m.title;
-  setMeta('name','description',m.desc);setMeta('name','robots',m.robots||'index,follow,max-image-preview:large');
+  const RB=m.robots||'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';setMeta('name','description',m.desc);setMeta('name','robots',RB);setMeta('name','googlebot',RB);
   setMeta('property','og:title',m.title);setMeta('property','og:description',m.desc);setMeta('property','og:type',m.type||'website');
   setMeta('property','og:url',url);setMeta('property','og:site_name',S.title);setMeta('property','og:image',m.img||S.seo.og||'');
-  setMeta('name','twitter:card',(m.img||S.seo.og)?'summary_large_image':'summary');
+  setMeta('name','twitter:card',(m.img||S.seo.og)?'summary_large_image':'summary');setMeta('name','twitter:title',m.title);setMeta('name','twitter:description',m.desc);setMeta('name','twitter:image',m.img||S.seo.og||'');
+  for(const hl of ['en-PK','x-default']){let h=document.head.querySelector('link[rel=alternate][hreflang="'+hl+'"]');if(S.view==='admin'){if(h)h.remove()}else{if(!h){h=document.createElement('link');h.rel='alternate';h.setAttribute('hreflang',hl);document.head.appendChild(h)}h.href=url}}
   let c=document.head.querySelector('link[rel=canonical]');if(S.view==='admin'){if(c)c.remove()}else{if(!c){c=document.createElement('link');c.rel='canonical';document.head.appendChild(c)}c.href=url}
   if(S.view==='site'&&/^ca-pub-\d{10,20}$/.test(S.seo.ads||'')&&!document.getElementById('adsbygoogle-js')){const sc=document.createElement('script');sc.id='adsbygoogle-js';sc.async=true;sc.crossOrigin='anonymous';sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(S.seo.ads);document.head.appendChild(sc)}
   const pv=document.getElementById('pvbar');if(pv)pv.hidden=!S.admin;

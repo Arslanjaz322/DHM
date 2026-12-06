@@ -107,6 +107,9 @@ function absImg(u: unknown, origin: string): string {
   return "";
 }
 
+/** Indexing rule for every public page (the admin and unknown addresses use their own noindex values). */
+const ROBOTS_INDEX = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
+
 const HOME_KEYWORDS = "DHA Multan Development Charges & Plot Owners";
 const HOME_DESC =
   "DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.";
@@ -453,7 +456,7 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
   const url = origin + (cpath === "/" ? "/" : encodeURI(cpath));
   const isAdmin = m.robots === "noindex,nofollow" || !known;
   const out = [
-    `<meta name="robots" content="${!known ? "noindex,follow" : m.robots || "index,follow,max-image-preview:large"}">`,
+    `<meta name="robots" content="${!known ? "noindex,follow" : m.robots || ROBOTS_INDEX}">`,
     `<meta property="og:site_name" content="${esc(d.title)}">`,
     `<meta property="og:type" content="${m.type || "website"}">`,
     `<meta property="og:title" content="${esc(m.title)}">`,
@@ -464,6 +467,27 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
     `<meta name="twitter:card" content="${m.img ? "summary_large_image" : "summary"}">`,
   ];
   if (!isAdmin) {
+    // Technical SEO tags for every public page: crawler rule for Google, language/region, social preview text,
+    // publisher name, and the language alternate (one language, so the page points at itself).
+    const img = m.img || absImg(d.logoImg, origin) || origin + "/logo.png";
+    out.push(
+      `<meta name="googlebot" content="${m.robots || ROBOTS_INDEX}">`,
+      `<meta name="author" content="${esc(d.title)}">`,
+      `<meta name="application-name" content="${esc(d.title)}">`,
+      `<meta name="format-detection" content="telephone=no">`,
+      `<meta property="og:locale" content="en_PK">`,
+      `<meta name="twitter:title" content="${esc(m.title)}">`,
+      `<meta name="twitter:description" content="${esc(m.desc)}">`,
+      `<meta name="twitter:image" content="${esc(img)}">`,
+      `<link rel="alternate" hreflang="en-PK" href="${esc(url)}">`,
+      `<link rel="alternate" hreflang="x-default" href="${esc(url)}">`,
+    );
+    if (m.type === "article") {
+      const art = (d.arts || []).find((x: Json) => x && x.pub && x.slug === safeDecode(cpath.split("/")[2] || ""));
+      const pub = art ? isoDate(art.date) : undefined;
+      if (pub) out.push(`<meta property="article:published_time" content="${pub}">`);
+      if (art?.cat) out.push(`<meta property="article:section" content="${esc(art.cat)}">`);
+    }
     out.push(`<link rel="canonical" href="${esc(url)}">`);
     if (/^ca-pub-\d{10,20}$/.test(String(seo.ads || ""))) {
       out.push(
@@ -597,7 +621,7 @@ function staticContent(d: Json, path: string, origin: string): string {
 }
 
 const DEFAULT_TAGS =
-  '<meta name="robots" content="index,follow,max-image-preview:large">\n<meta property="og:type" content="website">\n<meta property="og:title" content="DHA Multan Development Charges &amp; Plot Owners | Dhamultan">\n<meta property="og:description" content="DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.">\n<meta name="twitter:card" content="summary">';
+  '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">\n<meta property="og:type" content="website">\n<meta property="og:title" content="DHA Multan Development Charges &amp; Plot Owners | Dhamultan">\n<meta property="og:description" content="DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.">\n<meta name="twitter:card" content="summary">';
 
 /**
  * Optional: set the CANONICAL_HOST variable in Cloudflare (for example www.dhamultan.online) and every
@@ -675,11 +699,18 @@ export async function serveBootJs(request: Request): Promise<Response> {
   });
 }
 
+function canonicalOrigin(url: URL): string {
+  const want = String(globalThis.process?.env?.CANONICAL_HOST || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!want || !/^[a-z0-9.-]+(:\d+)?$/.test(want) || url.hostname === "localhost") return url.origin;
+  return "https://" + want;
+}
+
 export async function renderSite(request: Request): Promise<Response> {
   const moved = hostRedirect(request);
   if (moved) return moved;
   const url = new URL(request.url);
-  const origin = url.origin;
+  // When CANONICAL_HOST is set, canonical and social URLs always use that host (even on previews or the bare domain).
+  const origin = canonicalOrigin(url);
   const path = url.pathname;
   let html = siteHtml;
   const isAdmin = path === "/admin" || path.startsWith("/admin/");
@@ -690,6 +721,20 @@ export async function renderSite(request: Request): Promise<Response> {
   html = html.replace(
     "</title>",
     '</title>\n<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+  );
+  // The plain-text copy of the page is for search engines and browsers without JavaScript. Visitors never see it flash
+  // before the website draws itself: it is visually hidden (still in the HTML), and shown again when scripts are off.
+  // The data and script files are also preloaded so they download side by side instead of one after the other.
+  const preload =
+    (appSplit.ver ? `<link rel="preload" as="script" href="/app.js?v=${appSplit.ver}">\n` : "") +
+    (view && !(locked && isAdmin) ? `<link rel="preload" as="script" href="/boot.js?v=${bootVer}">\n` : "");
+  html = html.replace(
+    "</title>",
+    () =>
+      "</title>\n" +
+      preload +
+      "<style>#seo-static{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>\n" +
+      "<noscript><style>#seo-static{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}</style></noscript>",
   );
   if (view) {
     const m: Meta = known ? pageMeta(view, path, origin) : { title: "Page not found | " + String(view.title || "Maskan Estates"), desc: "", robots: "noindex,follow" };
