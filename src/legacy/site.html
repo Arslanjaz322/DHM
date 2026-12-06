@@ -88,7 +88,7 @@
 .u86{display:flex !important;gap:8px !important}
 .u87{display:flex !important;justify-content:space-between !important;gap:12px !important;align-items:center !important}
 </style>
-<title>DHA Multan Development Charges &amp; Plot Owners | Dhamultan</title>
+<title>Unofficial DHA Multan Transfer Fee Calculator &amp; Tools | Dhamultan</title>
 <meta name="description" content="DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.">
 <!--SEO-HEAD-->
 <!--SITE-DATA-->
@@ -228,6 +228,7 @@ a.flip{display:block;color:inherit;text-decoration:none}
 .tfbar .tmore{margin-left:auto}
 .tdis{margin:0;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;line-height:1.45;color:var(--muted);background:var(--surface)}
 .tdis b{color:var(--fg)}
+.tinfo{border-top:1px solid var(--line);background:var(--surface);padding:8px 14px;font-size:14px;line-height:1.5;max-height:45vh;overflow:auto}.tinfo summary{cursor:pointer;font-weight:600}.tinfo h2{font-size:16px;margin:12px 0 4px}.tinfo h3{font-size:14px;margin:10px 0 2px}.tinfo p{margin:4px 0}
 .tfull iframe{flex:1;width:100%;min-height:0;border:0;display:block}
 .tpg{display:flex;flex-direction:column;gap:16px;max-width:760px}
 .tpg h1{font:700 34px/1.1 var(--font-display);margin:0}
@@ -608,12 +609,12 @@ a.nb{text-decoration:none;display:inline-block}
 <div class="wrap">
   <div class="pv" id="pvbar" hidden>
     <div class="seg" role="tablist" aria-label="Preview mode">
-      <button role="tab" data-act="view" data-v="site" id="tab-site">Home</button>
-      <button role="tab" data-act="view" data-v="admin" id="tab-admin" class="u1">Admin panel</button>
+      <button role="tab" data-act="view" data-v="site" id="tab-site"></button>
+      <button role="tab" data-act="view" data-v="admin" id="tab-admin" class="u1"></button>
     </div>
         <div class="pv-r">
       
-      <button class="btn" data-act="replay">Replay cookie banner</button>
+      <button class="btn" data-act="replay" id="pv-replay"></button>
     </div>
   </div>
     <div class="frame" id="frame"></div>
@@ -1441,7 +1442,7 @@ const tplTitle=t=>S.seo.tpl.replace('%page%',t).replace('%site%',S.title);
 const HOME_KW='DHA Multan Development Charges & Plot Owners';
 const HOME_DESC='DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.';
 // Home title: the admin field if filled, else the site name plus keywords when the name alone is too short (50-60 characters is ideal).
-const homeTitle=()=>{const h=String((S.seo&&S.seo.home)||'').trim();if(h)return h;const t=String(S.title||'').trim();return t.length>=50?t:(t?t+' | ':'')+HOME_KW};
+const homeTitle=()=>{const off=x=>/^\s*defen[cs]e housing authority/i.test(x),D='Unofficial DHA Multan Transfer Fee Calculator & Tools | Dhamultan',h=String((S.seo&&S.seo.home)||'').trim();if(h&&!off(h))return h;const t=String(S.title||'').trim();return off(t)||t.length<50?D:t};
 const HOME_BODY='<h2>About DHA Multan Property Information</h2><p>Dhamultan is an independent information website for plot owners, buyers and investors who follow DHA Multan. We publish plain-language summaries of official notices, free property calculators and practical guides, so you can understand what a change means for your plot before you make a decision. We are not DHA Multan and we do not sell plots, so always confirm important details with the society office.</p><h3>Development charges and relief schemes</h3><p>Development charges, instalment plans and relief schemes are among the topics plot owners ask about most. Our Newsflash section summarises each notice and links to the issuing source, so you can check dates, deadlines and conditions yourself. When a new relief scheme is announced, read the original notice, note the last date, and confirm the exact amount payable in writing before you pay anything.</p><h3>Free tools for plot owners</h3><p>Use the property tools on this page to work out your numbers before you speak to a seller, an agent or a bank. The marla converter turns marla into square feet, the price per square foot tool helps you compare offers fairly, the transfer calculators give a quick estimate of costs when a plot changes hands, and the home loan calculator shows a rough monthly instalment. These are estimates only, and the final figures always come from the society, the relevant government office or your bank.</p><h3>A simple checklist before you buy or transfer a plot</h3><p>Ask for the allotment or ownership papers and check that the name and plot number match the society record. Confirm that all development charges and dues are cleared, and check the plot size and category. Make every payment through official channels and keep each receipt. If anything is unclear, ask the society office or a qualified lawyer before you go ahead. The Documents section has checklists and templates that can help you stay organised.</p><h3>Stay updated</h3><p>Visit the Newsflash page regularly for new notices and updates from DHA Multan, and open the FAQs for short answers to common questions about owning, buying and transferring a plot in Multan.</p>';
 const HOME_FAQ_DEF=[["What is Dhamultan?", "Dhamultan is an independent information website for plot owners, buyers and investors who follow DHA Multan. It offers plain-language news summaries, free calculators and checklists."], ["Is Dhamultan the official DHA Multan website?", "No. Dhamultan is not DHA Multan and does not sell plots. Always confirm important details, fees and deadlines with the society office."], ["Where can I find DHA Multan development charges and relief scheme updates?", "Open the Newsflash page. Each update summarises a public notice and links to the issuing source, so you can check the dates and conditions yourself."], ["Are the calculators on this site accurate?", "They give estimates only. Final figures for transfer costs, instalments or area depend on the society, the relevant government office or your bank, so confirm them in writing."], ["What should I check before buying or transferring a plot?", "Check the allotment or ownership papers against the society record, confirm all dues and development charges are cleared, verify the plot size and category, and keep a receipt for every payment made through official channels."]];
 // Home page Q&A: up to 5 published FAQs, or built-in answers when none are published yet.
@@ -1519,7 +1520,7 @@ function applyHead(){
   for(const hl of ['en-PK','x-default']){let h=document.head.querySelector('link[rel=alternate][hreflang="'+hl+'"]');if(S.view==='admin'){if(h)h.remove()}else{if(!h){h=document.createElement('link');h.rel='alternate';h.setAttribute('hreflang',hl);document.head.appendChild(h)}h.href=url}}
   let c=document.head.querySelector('link[rel=canonical]');if(S.view==='admin'){if(c)c.remove()}else{if(!c){c=document.createElement('link');c.rel='canonical';document.head.appendChild(c)}c.href=url}
   if(S.view==='site'&&/^ca-pub-\d{10,20}$/.test(S.seo.ads||'')&&!document.getElementById('adsbygoogle-js')){const sc=document.createElement('script');sc.id='adsbygoogle-js';sc.async=true;sc.crossOrigin='anonymous';sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(S.seo.ads);document.head.appendChild(sc)}
-  const pv=document.getElementById('pvbar');if(pv)pv.hidden=!S.admin;
+  const pv=document.getElementById('pvbar');if(pv){pv.hidden=!S.admin;if(S.admin){const lb={'tab-site':'Home','tab-admin':'Admin panel','pv-replay':'Replay cookie banner'};for(const k in lb){const el=document.getElementById(k);if(el&&!el.textContent)el.textContent=lb[k]}}}
 }
 
 /* ---------- site views ---------- */
@@ -1552,7 +1553,7 @@ function homeHTML(){
    <div class="dots">${S.slides.map((_,i)=>`<button class="dot" data-act="dot" data-i="${i}" aria-label="Slide ${i+1}"></button>`).join('')}</div></section>`:`<section class="u4 hero"><p class="sub">No slides yet. Add banner images in Admin &rsaquo; Hero slider.</p></section>`;
   const tools=S.boxes.map((b,i)=>{const L=!S.inline,xh=extHref(b.ext),xm=b.extm||'tab';return `<div class="tool">${L?(xh&&xm!=='embed'?`<a class="flip" href="${esc(xh)}" target="${xm==='same'?'_self':'_blank'}" rel="noopener noreferrer" aria-label="Open ${esc(b.title)}">`:`<a class="flip" href="${esc(pathOf('t:'+i))}" target="_blank" rel="noopener" data-act="newtab" data-r="t:${i}" aria-label="Open ${esc(b.title)} in a new tab">`):'<div class="flip">'}<div class="fi"><div class="ff"><h3 data-i="${i}" ${S.inline?'contenteditable="true" spellcheck="false" title="Edit title"':''}>${esc(b.title)}</h3></div><div class="fb" aria-hidden="true"><b>OPEN</b><span>&#8599;</span></div></div>${L?'</a>':'</div>'}</div>`}).join('');
   const latest=pubArts().filter(a=>a.home).slice(0,6),homeVids=pubVids().slice(0,3);
-  return `<h1 class="vh">${esc(S.title)} - ${esc(homeDesc())}</h1>`+hero+(String(S.homeIntro||'').trim()?`<section><div class="art home-intro">${rtBody(S.homeIntro)}</div></section>`:'')+`<section><div class="sech"><h2>Property tools</h2></div><div class="tools">${tools}</div></section>
+  return `<h1 class="vh">${esc(String(S.seo&&S.seo.h1||'').trim()||'Unofficial DHA Multan Transfer Fee Calculator and Document Tools')}</h1>`+hero+(String(S.homeIntro||'').trim()?`<section><div class="art home-intro">${rtBody(S.homeIntro)}</div></section>`:'')+`<section><div class="sech"><h2>Property tools</h2></div><div class="tools">${tools}</div></section>
   ${latest.length?`<section><div class="sech"><div><h2>Latest DHA Multan Newsflash</h2><p class="sub">Notices and updates, each with its own article page.</p></div><a class="btn" href="/newsflash" data-act="go" data-r="news">All Newsflash</a></div><div class="nl">${latest.map(cardHTML).join('')}</div></section>`:''}
   ${homeVids.length?`<section><div class="sech"><div><h2>Latest videos</h2><p class="sub">Watch our official videos right here on the site.</p></div><a class="btn" href="/videos" data-act="go" data-r="videos">All videos</a></div><div class="nl">${homeVids.map(vcardHTML).join('')}</div></section>`:''}
   ${pubGal().length?`<section><div class="sech"><div><h2>Photo gallery</h2><p class="sub">Recent photos from our work.</p></div><a class="btn" href="/gallery" data-act="go" data-r="gallery">All photos</a></div><div class="gg">${pubGal().slice(0,4).map(g=>`<figure class="gf"><a class="gi2" href="/gallery" data-act="go" data-r="gallery" aria-label="Open the gallery"><img src="${esc(g.img)}" alt="${esc(g.alt||g.t||S.title+' photo')}" ${P().lazyImg?'loading="lazy" decoding="async"':''}></a></figure>`).join('')}</div></section>`:''}
@@ -1764,8 +1765,9 @@ function pageHTML(slugv){
 function bizHTML(){
   const b=S.biz||{},rows=[];
   if(String(b.addr||'').trim())rows.push(`<span class="fbl"><b>Address</b> ${esc(String(b.addr).trim())}</span>`);
-  const ph=String(b.phone||'').trim(),tel=ph.replace(/[^\d+]/g,'');
+  const ph=String(b.phone||'').trim()||'061-4554790',tel=ph.replace(/[^\d+]/g,'');
   if(ph)rows.push(`<span class="fbl"><b>Phone</b> ${tel.length>=5?`<a href="tel:${esc(tel)}">${esc(ph)}</a>`:esc(ph)}</span>`);
+  {const wn=String((S.wa&&S.wa.num)||'').trim()||'0346-8811342',wt=wn.replace(/[^\d+]/g,'');if(wt.length>=5)rows.push(`<span class="fbl"><b>WhatsApp only</b> <a href="tel:${esc(wt)}">${esc(wn)}</a></span>`)}
   const em=String(b.email||'').trim();
   if(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(em))rows.push(`<span class="fbl"><b>Email</b> <a href="mailto:${esc(em)}">${esc(em)}</a></span>`);
   if(String(b.reg||'').trim())rows.push(`<span class="fbl"><b>Registration</b> ${esc(String(b.reg).trim())}</span>`);
@@ -1777,10 +1779,11 @@ function footerHTML(){
   const links=S.pages.filter(p=>p.pub&&p.foot);
   return `<footer class="ft"><div class="fl">${links.map(p=>p.kind==='link'&&extHref(p.url)?`<a href="${esc(extHref(p.url))}" target="${p.nt===false?'_self':'_blank'}" rel="noopener noreferrer">${esc(p.title)}</a>`:`<a href="/${esc(p.slug)}" target="_blank" rel="noopener" data-act="go" data-r="p:${esc(p.slug)}">${esc(p.title)}</a>`).join('')}<button data-act="replay">Cookie settings</button></div>${bizHTML()}<small>&copy; ${new Date().getFullYear()} ${esc(S.title)}</small></footer>`;
 }
+function toolInfoHTML(b){const n=b&&b.info;if(!n||!n.answer)return '';return `<details class="tinfo"><summary>About this tool, how to use it and FAQs</summary><p>${esc(n.answer)}</p><h2>How to use ${esc(b.title)}</h2><ol>${(n.steps||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${(n.faqs||[]).length?`<h2>Frequently asked questions</h2>${n.faqs.map(f=>`<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}`:''}<p>Last updated: ${esc(n.updated)}</p></details>`}
 function toolHTML(i){
   const b=S.boxes[i];if(!b)return '';
   const dis=b.dis===undefined?DEFAULT_DIS:b.dis,zAdmin=!!(b.zip&&S.sub==='admin'),xh=extHref(b.ext),sbx=xh?'allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation':'allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox';
-  return `<div class="tfull" role="dialog" aria-label="${esc(b.title)}"><div class="tfbar"><a class="btn" href="/" data-act="go" data-r="home">&#8592; Back</a><h1>${esc(b.title)}</h1>${xh?`<a class="btn sm" href="${esc(xh)}" target="_blank" rel="noopener noreferrer">Open website in new tab &#8599;</a>`:''}<div class="tmore">${S.boxes.map((x,j)=>j===i?'':`<a class="btn sm" href="${esc(pathOf('t:'+j))}" data-act="go" data-r="t:${j}">${esc(x.title)}</a>`).join('')}</div></div>${zAdmin&&!S.admin?'<div class="u11">'+loginHTML()+'</div>':`<iframe data-i="${i}"${zAdmin?' data-adm="1"':''} sandbox="${sbx}" title="${esc(b.title)}"></iframe>`}${S.sub==='admin'?'<p class="u12 tdis">Site build: forms-fix-1</p>':''}${dis?`<p class="tdis"><b>Disclaimer:</b> ${esc(dis)}</p>`:''}</div>`;
+  return `<div class="tfull" role="dialog" aria-label="${esc(b.title)}"><div class="tfbar"><a class="btn" href="/" data-act="go" data-r="home">&#8592; Back</a><h1>${esc(b.title)}</h1>${xh?`<a class="btn sm" href="${esc(xh)}" target="_blank" rel="noopener noreferrer">Open website in new tab &#8599;</a>`:''}<div class="tmore">${S.boxes.map((x,j)=>j===i?'':`<a class="btn sm" href="${esc(pathOf('t:'+j))}" data-act="go" data-r="t:${j}">${esc(x.title)}</a>`).join('')}</div></div>${zAdmin&&!S.admin?'<div class="u11">'+loginHTML()+'</div>':`<iframe data-i="${i}"${zAdmin?' data-adm="1"':''} sandbox="${sbx}" title="${esc(b.title)}"></iframe>`}${S.sub==='admin'?'<p class="u12 tdis">Site build: forms-fix-1</p>':''}${toolInfoHTML(b)}${dis?`<p class="tdis"><b>Disclaimer:</b> ${esc(dis)}</p>`:''}</div>`;
 }
 function siteHTML(){
   if(S.route.startsWith('t:')&&!S.boxes[+S.route.slice(2)])S.route='home';

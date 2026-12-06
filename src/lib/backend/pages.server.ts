@@ -79,6 +79,7 @@ export function serveAppCss(request: Request): Response {
 import { categoryCover, projectCategories, projectCover, projectPath, projectSitemapPaths, publishedProjects } from "./projects.server";
 import { adminKeyConfigured } from "./auth.server";
 import { publicView, readSiteCached } from "./site-data.server";
+import { toolInfo } from "./tool-info";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form site JSON
 type Json = any;
@@ -102,6 +103,8 @@ const slugify = (v: string) =>
 
 function absImg(u: unknown, origin: string): string {
   const s = String(u || "");
+  // A sample path left in the admin ("/your-image-path/og-image.jpg") must never be published as a real image.
+  if (/your-image-path|yourdomain|example\.(com|org)\b|%[a-z_]+%/i.test(s)) return "";
   if (/^https?:\/\//.test(s)) return s;
   if (s.startsWith("/")) return origin + s;
   return "";
@@ -111,6 +114,10 @@ function absImg(u: unknown, origin: string): string {
 const ROBOTS_INDEX = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
 
 const HOME_KEYWORDS = "DHA Multan Development Charges & Plot Owners";
+const HOME_TITLE_DEFAULT = "Unofficial DHA Multan Transfer Fee Calculator & Tools | Dhamultan";
+const HOME_H1_DEFAULT = "Unofficial DHA Multan Transfer Fee Calculator and Document Tools";
+const PHONE_DEFAULT = "061-4554790";
+const WHATSAPP_DEFAULT = "0346-8811342";
 const HOME_DESC =
   "DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.";
 
@@ -119,9 +126,16 @@ type Meta = { title: string; desc: string; type?: string | undefined; img?: stri
 function pageMetaBase(d: Json, path: string, origin: string): Meta {
   const title = String(d.title || "Maskan Estates");
   const seo = (d.seo || {}) as Json;
-  const tpl = (t: string) => String(seo.tpl || "%page% | %site%").replace("%page%", t).replace("%site%", title);
+  // Same rule as the website script: a template without %page% falls back to the default. Common alternative tokens
+  // (%page_title%, %title%, %site_name%...) are understood, and no "%token%" is ever left in a title.
+  const rawTpl = String(seo.tpl || "").replace(/%(?:page_title|pagetitle|title)%/gi, "%page%").replace(/%(?:site_name|sitename|site_title)%/gi, "%site%");
+  const tplStr = rawTpl.includes("%page%") ? rawTpl : "%page% | %site%";
+  const tpl = (t: string) => tplStr.replace("%page%", () => t).replace("%site%", () => title).replace(/%[a-z_]+%/gi, "").replace(/\s{2,}/g, " ").trim();
   // Home title: admin field if set, else site name + keywords when the name alone is too short (ideal: 50-60 characters).
-  const homeTitle = String(seo.home || "").trim() || (title.length >= 50 ? title : `${title} | ${HOME_KEYWORDS}`);
+  // A home title that presents the site as the official authority is replaced: this is an independent site.
+  const officialLike = (t: string) => /^\s*defen[cs]e housing authority/i.test(t);
+  const homeSet = String(seo.home || "").trim();
+  const homeTitle = homeSet && !officialLike(homeSet) ? homeSet : officialLike(title) || title.length < 50 ? HOME_TITLE_DEFAULT : title;
   const siteDesc = String(seo.desc || "").trim() || HOME_DESC;
   const def: Meta = { title: homeTitle, desc: siteDesc, img: absImg(seo.og, origin) };
   const segs = path.split("/").filter(Boolean).map((s) => {
@@ -154,7 +168,8 @@ function pageMetaBase(d: Json, path: string, origin: string): Meta {
         img: absImg(categoryCover(d, c), origin) || def.img,
       };
     }
-    return { ...def, title: tpl("Projects"), desc: `Projects by ${title}: photos and details, grouped by category.` };
+    // A projects hub with nothing published is a thin page: keep it out of search results until it has real content.
+    return { ...def, title: tpl("Projects"), desc: `Projects by ${title}: photos and details, grouped by category.`, ...(publishedProjects(d).length ? {} : { robots: "noindex,follow" }) };
   }
   if (a === "videos" && b) {
     const v = (d.vids || []).find((x: Json) => x.slug === b);
@@ -328,12 +343,17 @@ function siteJsonLd(d: Json, origin: string): string[] {
   // Real contact details entered in the admin (Website SEO > Business & contact details).
   const b = (d.biz || {}) as Json;
   const addr = String(b.addr || "").trim();
-  const tel = String(b.phone || "").replace(/[^\d+]/g, "");
+  const tel = String(b.phone || PHONE_DEFAULT).replace(/[^\d+]/g, "");
+  const waTel = String((d.wa && d.wa.num) || WHATSAPP_DEFAULT).replace(/[^\d+]/g, "");
   const email = String(b.email || "").trim();
   const same = [b.fb, b.ig, b.yt, b.li, b.x].map((u) => String(u || "").trim()).filter((u) => /^https?:\/\/[^\s"<>]+$/.test(u));
   const contact = {
     ...(addr ? { address: { "@type": "PostalAddress", streetAddress: addr } } : {}),
     ...(tel.length >= 5 ? { telephone: tel } : {}),
+    contactPoint: [
+      ...(tel.length >= 5 ? [{ "@type": "ContactPoint", contactType: "customer support", telephone: tel, areaServed: "PK", availableLanguage: ["en", "ur"] }] : []),
+      ...(waTel.length >= 5 ? [{ "@type": "ContactPoint", contactType: "customer support (WhatsApp only)", telephone: waTel, areaServed: "PK", availableLanguage: ["en", "ur"] }] : []),
+    ],
     ...(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) ? { email } : {}),
     ...(same.length ? { sameAs: same } : {}),
   };
@@ -448,6 +468,11 @@ function webPageJsonLd(d: Json, m: Meta, url: string, origin: string): string {
   });
 }
 
+/** Custom head code from the admin: tags still holding a sample value (a "%page_title%" token or "/your-image-path/...") are dropped. */
+function cleanHead(h: string): string {
+  return h.replace(/<(meta|link)\b[^>]*>\s*/gi, (tag) => (/your-image-path|yourdomain|%[a-z_]+%/i.test(tag) ? "" : tag));
+}
+
 function seoHead(d: Json, path: string, origin: string, known = true): string {
   const m = pageMeta(d, path, origin);
   const seo = (d.seo || {}) as Json;
@@ -494,7 +519,7 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
         `<script id="adsbygoogle-js" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(seo.ads)}" crossorigin="anonymous"></script>`,
       );
     }
-    if (typeof seo.head === "string" && seo.head.trim()) out.push(seo.head);
+    if (typeof seo.head === "string" && seo.head.trim()) out.push(cleanHead(seo.head));
     const fp = cpath;
     if (fp === "/") out.push(...siteJsonLd(d, origin), homeFaqJsonLd(d));
     // Start downloading the first hero picture straight from the HTML head instead of waiting for the page script
@@ -505,6 +530,29 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
       if (src) out.push(`<link rel="preload" as="image" href="${esc(src)}" fetchpriority="high">`);
     }
     out.push(breadcrumbJsonLd(d, fp, origin), articleJsonLd(d, fp, origin), webPageJsonLd(d, m, url, origin));
+    if (/^\/tools\/[^/]+$/.test(fp)) {
+      const t = (d.boxes || []).find((x: Json) => slugify(String(x.title || "")) === safeDecode(fp.slice(7)));
+      const info = t ? toolInfo(d, t) : null;
+      if (t && info) {
+        out.push(
+          ldScript({
+            "@context": "https://schema.org",
+            "@type": "HowTo",
+            name: `How to use ${String(t.title)}`,
+            description: info.answer,
+            step: info.steps.map((text, i) => ({ "@type": "HowToStep", position: i + 1, text })),
+          }),
+        );
+        if (info.faqs.length)
+          out.push(
+            ldScript({
+              "@context": "https://schema.org",
+              "@type": "FAQPage",
+              mainEntity: info.faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+            }),
+          );
+      }
+    }
     if (fp === "/faqs" || fp.startsWith("/faqs/")) {
       const ld = faqJsonLd(d, fp === "/faqs" ? undefined : safeDecode(fp.slice(6)));
       if (ld) out.push(`<script type="application/ld+json">${ld}</script>`);
@@ -534,7 +582,7 @@ function staticContent(d: Json, path: string, origin: string): string {
   const link = (p: string, t: unknown) => `<a href="${esc(encodeURI(p))}">${esc(t)}</a>`;
   const li = (items: string[]) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
   const arts = (d.arts || []).filter((x: Json) => x && x.pub && x.slug && x.title);
-  const artLi = (list: Json[]) => list.map((x) => `${link("/newsflash/" + x.slug, x.title)}${x.sum ? " - " + esc(plain(x.sum)) : ""}`);
+  const artLi = (list: Json[]) => list.map((x) => `${link("/newsflash/" + x.slug, x.title)}${x.date ? ` (${esc(isoDate(x.date) || x.date)})` : ""}${x.sum ? " - " + esc(plain(x.sum)) : ""}`);
   const wrap = (h1: string, inner: string) => `<main id="seo-static"><h1>${esc(h1)}</h1>${inner}</main>`;
 
   if (!segs.length) {
@@ -548,7 +596,7 @@ function staticContent(d: Json, path: string, origin: string): string {
     const latest = arts.filter((x: Json) => x.home).slice(0, 6);
     const featured = (d.slides || []).filter((x: Json) => x && x.slug && x.t && (x.lk || "page") === "page");
     return wrap(
-      `${site} - ${String(seo.desc || "").trim() || "Property tools and the latest Newsflash"}`,
+      String(seo.h1 || "").trim() || HOME_H1_DEFAULT,
       lines(d.homeIntro) +
         (toolLi.length ? `<h2>Property tools</h2>${li(toolLi)}` : "") +
         (featured.length ? `<h2>Featured</h2>${li(featured.slice(0, 20).map((x: Json) => link("/featured/" + x.slug, x.t) + (x.s ? " - " + esc(plain(x.s)) : "")))}` : "") +
@@ -569,7 +617,13 @@ function staticContent(d: Json, path: string, origin: string): string {
   if (a === "tools" && b) {
     const t = (d.boxes || []).find((x: Json) => slugify(String(x.title || "")) === b);
     if (!t) return "";
-    return wrap(String(t.title), lines(t.dis || "This tool gives estimates only. Confirm figures with the seller, your bank or a qualified property lawyer."));
+    const info = toolInfo(d, t);
+    const extra = info
+      ? `<p>${esc(info.answer)}</p><h2>How to use ${esc(t.title)}</h2><ol>${info.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` +
+        (info.faqs.length ? `<h2>Frequently asked questions</h2>${info.faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join("")}` : "") +
+        `<p>Last updated: ${esc(info.updated)}</p>`
+      : "";
+    return wrap(String(t.title), extra + lines(t.dis || "This tool gives estimates only. Confirm figures with the seller, your bank or a qualified property lawyer."));
   }
   if (a === "projects") {
     const pubs = publishedProjects(d);
@@ -669,7 +723,9 @@ async function getBoot(): Promise<{ site: Awaited<ReturnType<typeof readSiteCach
   if (!site?.data) return { site, locked, view: null, boot: "", ver: "" };
   const key = site.savedAt + "|" + (locked ? 1 : 0);
   if (!bootMemo || bootMemo.key !== key) {
-    const v: Json = locked ? publicView(site.data) : site.data;
+    const base: Json = locked ? publicView(site.data) : site.data;
+    // Each tool gets its generated answer / how-to / FAQs / date, so the page script shows exactly what crawlers read.
+    const v: Json = Array.isArray(base?.boxes) ? { ...base, boxes: base.boxes.map((b: Json) => (b && b.title ? { ...b, info: toolInfo(base, b) } : b)) } : base;
     const boot = JSON.stringify({ data: v, savedAt: site.savedAt })
       .replace(/</g, "\\u003c")
       .replace(/\u2028/g, "\\u2028")
@@ -793,7 +849,7 @@ export async function renderSitemap(request: Request): Promise<Response> {
   for (const b of d.boxes || []) if (b.title && !(b.ext && b.extm !== "embed")) add("/tools/" + slugify(String(b.title)));
   for (const a of d.arts || []) if (a.pub && a.slug) add("/newsflash/" + a.slug, isoDate(a.date));
   for (const v of d.vids || []) if (v.pub && v.slug) add("/videos/" + v.slug, isoDate(v.date));
-  for (const p of projectSitemapPaths(d)) add(p);
+  for (const p of projectSitemapPaths(d)) if (p !== "/projects" || publishedProjects(d).length) add(p);
   if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) add("/faqs");
   for (const f of d.faqs || []) if (f && f.pub !== false && f.hide === true && f.slug && String(f.q || "").trim() && faqText(f.a)) add("/faqs/" + f.slug);
   for (const f of d.slides || []) if ((f.lk || "page") === "page" && f.slug) add("/featured/" + f.slug);
