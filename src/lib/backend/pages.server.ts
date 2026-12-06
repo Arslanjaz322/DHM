@@ -598,9 +598,9 @@ function staticContent(d: Json, path: string, origin: string): string {
     return wrap(
       String(seo.h1 || "").trim() || HOME_H1_DEFAULT,
       lines(d.homeIntro) +
-        (toolLi.length ? `<h2>Property tools</h2>${li(toolLi)}` : "") +
+        (toolLi.length ? `<h2>${esc(String(d.homeTxt?.tools || "").trim() || "Property tools")}</h2>${li(toolLi)}` : "") +
         (featured.length ? `<h2>Featured</h2>${li(featured.slice(0, 20).map((x: Json) => link("/featured/" + x.slug, x.t) + (x.s ? " - " + esc(plain(x.s)) : "")))}` : "") +
-        (latest.length ? `<h2>Latest Newsflash</h2>${li(artLi(latest))}` : ""),
+        (latest.length ? `<h2>${esc(String(d.homeTxt?.news || "").trim() || "Latest Newsflash")}</h2>${li(artLi(latest))}` : ""),
     );
   }
   if (a === "featured" && b) {
