@@ -849,7 +849,7 @@ const S={
   arts:ARTICLES,
   vids:[],vidNav:true,gal:[],galNav:true,
   projs:[],projCats:PROJ_CATS_DEF(),projNav:true,
-  notes:[],unread:0,banner:'',homeBody:'',homeIntro:'',biz:{addr:'',phone:'',email:'',reg:'',fb:'',ig:'',yt:'',x:'',li:''},
+  notes:[],unread:0,banner:'',homeBody:'',homeIntro:'',homeTxt:{},biz:{addr:'',phone:'',email:'',reg:'',fb:'',ig:'',yt:'',x:'',li:''},
   seo:{tpl:'%page% | %site%',desc:'Property listings, calculators and Newsflash updates for plot owners and buyers in Lahore, Islamabad and Multan.',home:'',og:'',ads:'',head:''},
   perf:Object.assign({},PERF_DEF),
   faqCats:FAQ_CATS_DEF(),faqs:FAQ_SEED_DEF.map(x=>Object.assign({},x)),faqNav:true,wa:WA_DEF(),
@@ -860,11 +860,11 @@ const PRESETS=[{n:'White & green',a:0,bg:'#f6faf7',s:'#ffffff'},{n:'Pure white',
 const fgFor=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return '#ffffff';const n=parseInt(m[1],16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>160?'#0f1917':'#ffffff'};
 
 /* ---------- save / load (draft -> live) ---------- */
-const KEYS=['homeIntro','title','logo','logoImg','accent','accentCustom','siteBg','surface','nav','delay','slides','boxes','docs','pages','arts','vids','vidNav','gal','galNav','projs','projCats','projNav','seo','banner','homeBody','biz','notes','perf','faqCats','faqs','faqNav','wa'];
+const KEYS=['homeTxt','homeIntro','title','logo','logoImg','accent','accentCustom','siteBg','surface','nav','delay','slides','boxes','docs','pages','arts','vids','vidNav','gal','galNav','projs','projCats','projNav','seo','banner','homeBody','biz','notes','perf','faqCats','faqs','faqNav','wa'];
 const pick=()=>{fixFaqSlugs();const o={};KEYS.forEach(k=>o[k]=S[k]);return o};
 const snap=()=>JSON.stringify(pick());
 let SAVED=snap(),LASTSAVE=0,SESSION_SAVED=false,bT=null,AUTOSAVE=LS.get('maskan_autosave')!=='0';
-function applyData(d){KEYS.forEach(k=>{if(d&&d[k]!==undefined)S[k]=d[k]});S.biz=Object.assign({addr:'',phone:'',email:'',reg:'',fb:'',ig:'',yt:'',x:'',li:''},(S.biz&&typeof S.biz==='object')?S.biz:{});S.perf=Object.assign({},PERF_DEF,S.perf||{});if(d&&d.panels&&d.panels.length)ZIP_DIRTY=true;
+function applyData(d){KEYS.forEach(k=>{if(d&&d[k]!==undefined)S[k]=d[k]});S.biz=Object.assign({addr:'',phone:'',email:'',reg:'',fb:'',ig:'',yt:'',x:'',li:''},(S.biz&&typeof S.biz==='object')?S.biz:{});S.homeTxt=(S.homeTxt&&typeof S.homeTxt==='object'&&!Array.isArray(S.homeTxt))?S.homeTxt:{};S.perf=Object.assign({},PERF_DEF,S.perf||{});if(d&&d.panels&&d.panels.length)ZIP_DIRTY=true;
   /* saved SEO settings may be missing fields: fill them so the SEO and article screens never break */
   {const sd={tpl:'%page% | %site%',desc:'',home:'',og:'',ads:'',head:''},o=(S.seo&&typeof S.seo==='object')?S.seo:{};S.seo=Object.assign({},sd,o);for(const k in sd)if(typeof S.seo[k]!=='string')S.seo[k]=sd[k];if(!S.seo.tpl.includes('%page%'))S.seo.tpl=sd.tpl}
   if(typeof S.title!=='string')S.title=String(S.title||'');
@@ -1452,8 +1452,10 @@ function homeFaqs(){
 }
 function homeFaqHTML(){
   const l=homeFaqs();
-  return `<section class="hfaq" aria-labelledby="hfq"><div class="sech"><div><h2 id="hfq">Frequently asked questions</h2><p class="sub">Short answers about DHA Multan plots, notices and our tools.</p></div>${S.faqs&&pubFaqs().length?'<a class="btn" href="/faqs" data-act="go" data-r="faqs">All FAQs</a>':''}</div><div class="art">${l.map(([q,a,rich])=>`<h3>${esc(q)}</h3>${rich?rtBody(a):`<p>${esc(a)}</p>`}`).join('')}</div></section>`;
+  return `<section class="hfaq" aria-labelledby="hfq"><div class="sech"><div><h2 id="hfq">${esc(HT('faq'))}</h2><p class="sub">${esc(HT('faqSub'))}</p></div>${S.faqs&&pubFaqs().length?'<a class="btn" href="/faqs" data-act="go" data-r="faqs">'+esc(HT('faqBtn'))+'</a>':''}</div><div class="art">${l.map(([q,a,rich])=>`<h3>${esc(q)}</h3>${rich?rtBody(a):`<p>${esc(a)}</p>`}`).join('')}</div></section>`;
 }
+const HOME_TXT_DEF={tools:'Property tools',news:'Latest DHA Multan Newsflash',newsSub:'Notices and updates, each with its own article page.',newsBtn:'All Newsflash',vids:'Latest videos',vidsSub:'Watch our official videos right here on the site.',vidsBtn:'All videos',gal:'Photo gallery',galSub:'Recent photos from our work.',galBtn:'All photos',faq:'Frequently asked questions',faqSub:'Short answers about DHA Multan plots, notices and our tools.',faqBtn:'All FAQs'};
+const HT=k=>String((S.homeTxt&&S.homeTxt[k])||'').trim()||HOME_TXT_DEF[k];
 const homeBody=()=>String(S.homeBody||'').trim()||HOME_BODY;
 const homeDesc=()=>String((S.seo&&S.seo.desc)||'').trim()||HOME_DESC;
 const ldTag=o=>'<script type="application/ld+json">'+JSON.stringify(o)+'<\/script>';
@@ -1539,7 +1541,7 @@ function headerHTML(){
   <nav class="nv" id="nv" aria-label="Main">${items.join('')}</nav>
   <div class="bellw"><button class="bell" data-act="bell" aria-label="Notifications" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0112 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 004 0"/></svg>${S.unread?`<sup>${S.unread}</sup>`:''}</button><div class="np" hidden><div class="nph">Notification center</div>${notes}</div></div></header>`;
 }
-const cardHTML=a=>`<a class="nc" href="/newsflash/${esc(a.slug)}" target="_blank" rel="noopener" data-act="newtab" data-r="a:${esc(a.slug)}"><span class="ni${a.img?'':' ph'}">${a.img?`<img src="${esc(a.img)}" alt="${esc(a.title)}" ${P().lazyImg?'loading="lazy" decoding="async"':''}>`:esc(a.cat)}</span><span class="nbd"><span class="meta"><span class="chip">${esc(a.cat)}</span>${esc(a.date||a.year)}</span><b>${esc(a.title)}</b><span class="s">${esc(a.sum)}</span></span></a>`;
+const cardHTML=a=>`<a class="nc" href="/newsflash/${esc(a.slug)}" data-act="newtab" data-r="a:${esc(a.slug)}"><span class="ni${a.img?'':' ph'}">${a.img?`<img src="${esc(a.img)}" alt="${esc(a.title)}" ${P().lazyImg?'loading="lazy" decoding="async"':''}>`:esc(a.cat)}</span><span class="nbd"><span class="meta"><span class="chip">${esc(a.cat)}</span>${esc(a.date||a.year)}</span><b>${esc(a.title)}</b><span class="s">${esc(a.sum)}</span></span></a>`;
 function slideMedia(s,i){
   const p=P(),poster=slideURL(s);
   if(s.vid)return `<video src="${esc(s.vid)}" poster="${esc(poster)}" muted loop playsinline preload="${i?'none':p.vidPreload}" aria-label="${esc(s.t)}"></video>`;
@@ -1551,12 +1553,12 @@ function homeHTML(){
    <span class="hmeta">AUTOPLAY ${(S.delay/1000).toFixed(1)}s &middot; hover to pause</span>
    <button class="ar l" data-act="prev" aria-label="Previous slide">&#8249;</button><button class="ar r" data-act="next" aria-label="Next slide">&#8250;</button>
    <div class="dots">${S.slides.map((_,i)=>`<button class="dot" data-act="dot" data-i="${i}" aria-label="Slide ${i+1}"></button>`).join('')}</div></section>`:`<section class="u4 hero"><p class="sub">No slides yet. Add banner images in Admin &rsaquo; Hero slider.</p></section>`;
-  const tools=S.boxes.map((b,i)=>{const L=!S.inline,xh=extHref(b.ext),xm=b.extm||'tab';return `<div class="tool">${L?(xh&&xm!=='embed'?`<a class="flip" href="${esc(xh)}" target="${xm==='same'?'_self':'_blank'}" rel="noopener noreferrer" aria-label="Open ${esc(b.title)}">`:`<a class="flip" href="${esc(pathOf('t:'+i))}" target="_blank" rel="noopener" data-act="newtab" data-r="t:${i}" aria-label="Open ${esc(b.title)} in a new tab">`):'<div class="flip">'}<div class="fi"><div class="ff"><h3 data-i="${i}" ${S.inline?'contenteditable="true" spellcheck="false" title="Edit title"':''}>${esc(b.title)}</h3></div><div class="fb" aria-hidden="true"><b>OPEN</b><span>&#8599;</span></div></div>${L?'</a>':'</div>'}</div>`}).join('');
+  const tools=S.boxes.map((b,i)=>{const L=!S.inline,xh=extHref(b.ext),xm=b.extm||'tab';return `<div class="tool">${L?(xh&&xm!=='embed'?`<a class="flip" href="${esc(xh)}" target="${xm==='same'?'_self':'_blank'}" rel="noopener noreferrer" aria-label="Open ${esc(b.title)}">`:`<a class="flip" href="${esc(pathOf('t:'+i))}" data-act="newtab" data-r="t:${i}" aria-label="Open ${esc(b.title)}">`):'<div class="flip">'}<div class="fi"><div class="ff"><h3 data-i="${i}" ${S.inline?'contenteditable="true" spellcheck="false" title="Edit title"':''}>${esc(b.title)}</h3></div><div class="fb" aria-hidden="true"><b>OPEN</b><span>&#8599;</span></div></div>${L?'</a>':'</div>'}</div>`}).join('');
   const latest=pubArts().filter(a=>a.home).slice(0,6),homeVids=pubVids().slice(0,3);
-  return `<h1 class="vh">${esc(String(S.seo&&S.seo.h1||'').trim()||'Unofficial DHA Multan Transfer Fee Calculator and Document Tools')}</h1>`+hero+(String(S.homeIntro||'').trim()?`<section><div class="art home-intro">${rtBody(S.homeIntro)}</div></section>`:'')+`<section><div class="sech"><h2>Property tools</h2></div><div class="tools">${tools}</div></section>
-  ${latest.length?`<section><div class="sech"><div><h2>Latest DHA Multan Newsflash</h2><p class="sub">Notices and updates, each with its own article page.</p></div><a class="btn" href="/newsflash" data-act="go" data-r="news">All Newsflash</a></div><div class="nl">${latest.map(cardHTML).join('')}</div></section>`:''}
-  ${homeVids.length?`<section><div class="sech"><div><h2>Latest videos</h2><p class="sub">Watch our official videos right here on the site.</p></div><a class="btn" href="/videos" data-act="go" data-r="videos">All videos</a></div><div class="nl">${homeVids.map(vcardHTML).join('')}</div></section>`:''}
-  ${pubGal().length?`<section><div class="sech"><div><h2>Photo gallery</h2><p class="sub">Recent photos from our work.</p></div><a class="btn" href="/gallery" data-act="go" data-r="gallery">All photos</a></div><div class="gg">${pubGal().slice(0,4).map(g=>`<figure class="gf"><a class="gi2" href="/gallery" data-act="go" data-r="gallery" aria-label="Open the gallery"><img src="${esc(g.img)}" alt="${esc(g.alt||g.t||S.title+' photo')}" ${P().lazyImg?'loading="lazy" decoding="async"':''}></a></figure>`).join('')}</div></section>`:''}
+  return `<h1 class="vh">${esc(String(S.seo&&S.seo.h1||'').trim()||'Unofficial DHA Multan Transfer Fee Calculator and Document Tools')}</h1>`+hero+(String(S.homeIntro||'').trim()?`<section><div class="art home-intro">${rtBody(S.homeIntro)}</div></section>`:'')+`<section><div class="sech"><h2>${esc(HT('tools'))}</h2></div><div class="tools">${tools}</div></section>
+  ${latest.length?`<section><div class="sech"><div><h2>${esc(HT('news'))}</h2><p class="sub">${esc(HT('newsSub'))}</p></div><a class="btn" href="/newsflash" data-act="go" data-r="news">${esc(HT('newsBtn'))}</a></div><div class="nl">${latest.map(cardHTML).join('')}</div></section>`:''}
+  ${homeVids.length?`<section><div class="sech"><div><h2>${esc(HT('vids'))}</h2><p class="sub">${esc(HT('vidsSub'))}</p></div><a class="btn" href="/videos" data-act="go" data-r="videos">${esc(HT('vidsBtn'))}</a></div><div class="nl">${homeVids.map(vcardHTML).join('')}</div></section>`:''}
+  ${pubGal().length?`<section><div class="sech"><div><h2>${esc(HT('gal'))}</h2><p class="sub">${esc(HT('galSub'))}</p></div><a class="btn" href="/gallery" data-act="go" data-r="gallery">${esc(HT('galBtn'))}</a></div><div class="gg">${pubGal().slice(0,4).map(g=>`<figure class="gf"><a class="gi2" href="/gallery" data-act="go" data-r="gallery" aria-label="Open the gallery"><img src="${esc(g.img)}" alt="${esc(g.alt||g.t||S.title+' photo')}" ${P().lazyImg?'loading="lazy" decoding="async"':''}></a></figure>`).join('')}</div></section>`:''}
   <section><div class="art home-about">${rtBody(homeBody())}</div></section>
   ${homeFaqHTML()}`;
 }
@@ -1571,14 +1573,14 @@ function artHTML(a){
   if(!a||!a.pub)return '<div class="art"><h1>Article not found</h1><p>This article is unpublished or was deleted.</p></div>';
   const rel=pubArts().filter(x=>x!==a&&x.cat===a.cat).slice(0,3);
   return `<article class="art"><nav class="crumb" aria-label="Breadcrumb"><a href="/" data-act="go" data-r="home">Home</a> / <a href="/newsflash" data-act="go" data-r="news">Newsflash</a> / <span>${esc(a.cat)}</span></nav>
-  ${a.img?`<img class="aimg" src="${esc(a.img)}" alt="${esc(a.title)}">`:''}<div class="meta"><span class="chip">${esc(a.cat)}</span>${esc(a.date||a.year)}</div><h1>${esc(a.title)}</h1>
+  ${a.img?`<img class="aimg" src="${esc(a.img)}" alt="${esc(a.title)}">`:''}<nav class="crumb" aria-label="Breadcrumb"><a href="/" data-act="go" data-r="home">&#8592; Home</a> / <a href="/newsflash" data-act="go" data-r="news">Newsflash</a></nav><div class="meta"><span class="chip">${esc(a.cat)}</span>${esc(a.date||a.year)}</div><h1>${esc(a.title)}</h1>
   ${rtBody(a.body)}
   ${(a.imgs||[]).filter(Boolean).length?`<div class="gal" aria-label="More photos">${(a.imgs||[]).filter(Boolean).map((u,j)=>`<button class="gi" data-act="lb" data-u="${esc(u)}" aria-label="Enlarge photo ${j+2}"><img src="${esc(u)}" alt="${esc(a.title)} photo ${j+2}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}
   <div class="src"><b>Source:</b> <a href="${esc(safeUrl(a.src)||SRC)}" target="_blank" rel="noopener nofollow">DHA Multan Newsflash</a><small>${esc(S.title)} is not affiliated with DHA Multan. Terms, dates and eligibility are set by the original notice.</small></div></article>
   ${rel.length?`<section><div class="sech"><h2>Related</h2></div><div class="nl">${rel.map(cardHTML).join('')}</div></section>`:''}`;
 }
 function vthHTML(v,y){const t=vidThumb(v,y);return `<span class="vth">${t?`<img src="${esc(t)}" alt="${esc(v.title)}" ${P().lazyImg?'loading="lazy" decoding="async"':''}>`:`<span class="vph"><b>${esc(vidLabel(y).replace(/^a /,''))}</b></span>`}<i></i></span>`}
-const vcardHTML=v=>{const y=vidParse(v.url);if(!y)return '';return `<a class="nc" href="/videos/${esc(v.slug)}" target="_blank" rel="noopener" data-act="newtab" data-r="v:${esc(v.slug)}">${vthHTML(v,y)}<span class="nbd"><span class="meta">${esc([v.date,y.p==='file'?'':VP_LABEL[y.p]].filter(Boolean).join(' \u00b7 '))}</span><b>${esc(v.title)}</b>${v.desc?`<span class="s">${esc(v.desc.length>140?v.desc.slice(0,140)+'\u2026':v.desc)}</span>`:''}</span></a>`};
+const vcardHTML=v=>{const y=vidParse(v.url);if(!y)return '';return `<a class="nc" href="/videos/${esc(v.slug)}" data-act="newtab" data-r="v:${esc(v.slug)}">${vthHTML(v,y)}<span class="nbd"><span class="meta">${esc([v.date,y.p==='file'?'':VP_LABEL[y.p]].filter(Boolean).join(' \u00b7 '))}</span><b>${esc(v.title)}</b>${v.desc?`<span class="s">${esc(v.desc.length>140?v.desc.slice(0,140)+'\u2026':v.desc)}</span>`:''}</span></a>`};
 function videosHTML(){
   const list=pubVids();
   return `<section><div class="sech"><div><h1 class="u5">Videos</h1><p class="sub">Watch our videos right here on the website. Videos are played from our official channels on YouTube, Facebook, Instagram and other platforms.</p></div><span class="tag">/videos</span></div>
@@ -1759,7 +1761,7 @@ function pageHTML(slugv){
   if(kd==='zip'&&p.zip)return `<div class="pzip"><iframe class="pzf" data-pg="${esc(p.slug)}" sandbox="allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox" title="${esc(p.title)}"></iframe></div>`;
   if(kd==='zip')return `<article class="art"><h1>${esc(p.title)}</h1><p>This page has no content yet.</p></article>`;
   if(kd==='link'){const u=extHref(p.url);return `<article class="art"><h1>${esc(p.title)}</h1><p>This page links to another website.</p>${u?`<p><a class="btn pri" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(u).hostname)}</a></p>`:'<p>No website address has been set yet.</p>'}</article>`}
-  return `<article class="art"><h1>${esc(p.title)}</h1>${rtBody(p.body)}</article>`;
+  return `<article class="art"><nav class="crumb" aria-label="Breadcrumb"><a href="/" data-act="go" data-r="home">&#8592; Home</a> / <span>${esc(p.title)}</span></nav><h1>${esc(p.title)}</h1>${rtBody(p.body).replace(/<(\/?)h1\b/gi,'<$1h2')}</article>`;
 }
 // Business and contact details in the footer (only the fields the owner has filled in).
 function bizHTML(){
@@ -1777,7 +1779,7 @@ function bizHTML(){
 }
 function footerHTML(){
   const links=S.pages.filter(p=>p.pub&&p.foot);
-  return `<footer class="ft"><div class="fl">${links.map(p=>p.kind==='link'&&extHref(p.url)?`<a href="${esc(extHref(p.url))}" target="${p.nt===false?'_self':'_blank'}" rel="noopener noreferrer">${esc(p.title)}</a>`:`<a href="/${esc(p.slug)}" target="_blank" rel="noopener" data-act="go" data-r="p:${esc(p.slug)}">${esc(p.title)}</a>`).join('')}<button data-act="replay">Cookie settings</button></div>${bizHTML()}<small>&copy; ${new Date().getFullYear()} ${esc(S.title)}</small></footer>`;
+  return `<footer class="ft"><div class="fl">${links.map(p=>p.kind==='link'&&extHref(p.url)?`<a href="${esc(extHref(p.url))}" target="${p.nt===false?'_self':'_blank'}" rel="noopener noreferrer">${esc(p.title)}</a>`:`<a href="/${esc(p.slug)}" data-act="go" data-r="p:${esc(p.slug)}">${esc(p.title)}</a>`).join('')}<button data-act="replay">Cookie settings</button></div>${bizHTML()}<small>&copy; ${new Date().getFullYear()} ${esc(S.title)}</small></footer>`;
 }
 function toolInfoHTML(b){const n=b&&b.info;if(!n||!n.answer)return '';return `<details class="tinfo"><summary>About this tool, how to use it and FAQs</summary><p>${esc(n.answer)}</p><h2>How to use ${esc(b.title)}</h2><ol>${(n.steps||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${(n.faqs||[]).length?`<h2>Frequently asked questions</h2>${n.faqs.map(f=>`<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}`:''}<p>Last updated: ${esc(n.updated)}</p></details>`}
 function toolHTML(i){
@@ -2414,7 +2416,9 @@ function secSeo(){
   <div class="g2">${field('Facebook page','biz.fb',S.biz.fb)}${field('Instagram profile','biz.ig',S.biz.ig)}</div>
   <div class="g2">${field('YouTube channel','biz.yt',S.biz.yt)}${field('LinkedIn page','biz.li',S.biz.li)}</div>
   <div class="g2">${field('X (Twitter) profile','biz.x',S.biz.x)}</div>
-  ${rtField('shb','Home page text (about 300+ words helps search ranking). Paste from Word, Google Docs or a web page and the formatting is kept. Leave empty to use the built-in text about DHA Multan.','homeBody',S.homeBody||'',220)}
+  ${rtField('shb','Home page text (about 300+ words helps search ranking). The text now on your home page is loaded here: edit it, then save. Paste from Word, Google Docs or a web page and the formatting is kept.','homeBody',S.homeBody||HOME_BODY,220)}
+  <h3 class="u50">Home page section headings and buttons</h3><p class="sub">Change any heading, short line or button label on the home page. Leave a box empty to use the standard wording.</p>
+  ${[['tools','Tools heading'],['news','Newsflash heading'],['newsSub','Newsflash short line'],['newsBtn','Newsflash button'],['vids','Videos heading'],['vidsSub','Videos short line'],['vidsBtn','Videos button'],['gal','Gallery heading'],['galSub','Gallery short line'],['galBtn','Gallery button'],['faq','FAQ heading'],['faqSub','FAQ short line'],['faqBtn','FAQ button']].map(([k,l])=>`<div class="f"><label for="ht-${k}">${l}</label><input id="ht-${k}" type="text" data-b="homeTxt.${k}" value="${esc((S.homeTxt&&S.homeTxt[k])||'')}" placeholder="${esc(HOME_TXT_DEF[k])}"></div>`).join('')}
   <div class="f"><label for="so">Default Open Graph image URL</label><input id="so" type="text" data-b="seo.og" data-seo="1" value="${esc(S.seo.og)}"></div>
   <div class="f"><label for="sh">Extra &lt;head&gt; code (Search Console tag, analytics)</label><textarea id="sh" data-b="seo.head" data-seo="1" class="u52" placeholder="Paste verification tags or analytics snippets">${esc(S.seo.head||'')}</textarea></div>
   <div><span class="lab">Site-wide head (homepage)</span><pre class="code" id="o-head">${esc(siteHead())}</pre></div>
@@ -3050,7 +3054,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.bellw'))$$('.np').forEach(m=>m.hidden=true);
   if(!a)return;
   if(a.tagName==='A'&&a.target==='_blank'&&a.getAttribute('href'))return; /* real links to a new window: the browser opens them (Ctrl/middle-click work too) */
-  if(a.tagName==='A'&&a.dataset.act==='go'){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault()}
+  if(a.tagName==='A'&&(a.dataset.act==='go'||a.dataset.act==='newtab')){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;e.preventDefault()}
   const act=a.dataset.act,i=+a.dataset.i;
   switch(act){
     case 'mdrefresh':MD.items=null;MD.err='';mdLoad();render();break;
@@ -3070,9 +3074,9 @@ document.addEventListener('click',e=>{
     case 'bkrestore':{const t=+a.dataset.t;if(snap()!==SAVED&&!confirm('You have unpublished changes. Restoring will discard them. Continue?'))break;if(!confirm('Restore the version from '+fmtT(t)+' and publish it now?'))break;bkCall({action:'restore',id:+a.dataset.id}).then(j=>{applyData(j.data);SAVED=snap();REMOTE_AT=LASTSAVE=j.savedAt;saveLocal();BK.list=null;toast('Backup restored and published.');render()}).catch(e=>{if(e.message!=='auth')toast('Restore failed: '+e.message)});break}
     case 'saveall':saveAll();break;
     case 'view':S.view=a.dataset.v;pushURL(S.view==='admin'?'/admin':urlFor(S.route,S.sub));render();break;
-    case 'newtab':openTab(a.dataset.r);break;
+    case 'newtab':S.view='site';S.route=a.dataset.r;S.sub='';cur=0;pushURL(urlFor(S.route));render();$('#frame').scrollIntoView({block:'start'});break;
     case 'lb':{const d=document.createElement('div');d.className='lb';d.setAttribute('role','dialog');d.setAttribute('aria-label','Photo');d.innerHTML='<img src="'+esc(a.dataset.u)+'" alt="Enlarged photo"><button aria-label="Close">&times;</button>';d.addEventListener('click',()=>d.remove());document.body.appendChild(d);break}
-    case 'go':{const lp=S.pages.find(x=>'p:'+x.slug===(a.dataset.r||'')&&x.kind==='link'&&x.pub&&extHref(x.url));if(lp){if(lp.nt===false)location.href=extHref(lp.url);else window.open(extHref(lp.url),'_blank','noopener,noreferrer');break}}if(S.view==='site'&&/^(a|p|v):/.test(a.dataset.r||'')){openTab(a.dataset.r);break}S.view='site';S.route=a.dataset.r;S.sub='';cur=0;pushURL(urlFor(S.route));render();$('#frame').scrollIntoView({block:'start'});break;
+    case 'go':{const lp=S.pages.find(x=>'p:'+x.slug===(a.dataset.r||'')&&x.kind==='link'&&x.pub&&extHref(x.url));if(lp){if(lp.nt===false)location.href=extHref(lp.url);else window.open(extHref(lp.url),'_blank','noopener,noreferrer');break}}S.view='site';S.route=a.dataset.r;S.sub='';cur=0;pushURL(urlFor(S.route));render();$('#frame').scrollIntoView({block:'start'});break;
     case 'yr':S.ui.year=a.dataset.y;render();break;
     case 'dd':{if(a.closest('.pdd')&&matchMedia(HOVER_MQ).matches){S.view='site';S.route='projects';S.sub='';pushURL('/projects');render();break}const m=a.nextElementSibling;m.hidden=!m.hidden;a.setAttribute('aria-expanded',!m.hidden);break}
     case 'burger':$('#nv').classList.toggle('open');break;
