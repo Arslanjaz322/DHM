@@ -47,3 +47,14 @@ Files: src/legacy/site.html, src/lib/backend/pages.server.ts
 File: src/lib/backend/pages.server.ts, public/*
 
 ## Step 7 - Removed the notification bell from the header (Admin > Alerts still sends toast/banner).
+
+## Step 8 - Page SEO (per page): meta description, target keywords, schema type, JSON-LD
+- New admin section **Page SEO (per page)** (owner only). Pick any page (home, Newsflash, Projects, Documents, Videos, Gallery,
+  FAQs, custom pages, every tool, article, project and video) and set: Meta description, Target keywords, Page schema type
+  (WebPage, AboutPage, ContactPage, CollectionPage, Article, NewsArticle, BlogPosting, Service, LocalBusiness, RealEstateAgent, Product)
+  and your own JSON-LD code. Empty fields keep the automatic values.
+- The server writes them into the HTML head: description (also og:/twitter: description), <meta name="keywords">, the chosen schema @type.
+  Custom JSON-LD (with or without <script> tags) replaces the automatic WebPage block of that page; invalid JSON is never published.
+  Breadcrumb, Organization, FAQ and article schema stay.
+- Stored in the site JSON as `pageSeo` (key = page path). Changing it is an owner-only change (like AdSense / head code).
+Files: src/lib/backend/pages.server.ts, src/lib/backend/site-data.server.ts, src/legacy/site.html, src/test/page-seo.test.ts

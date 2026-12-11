@@ -217,7 +217,7 @@ function named(name: string, desc: string): string {
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 100)).replace(/[\s,.;:-]+$/, "") + "...";
 }
 
-function pageMeta(d: Json, path: string, origin: string): Meta {
+function pageMetaAuto(d: Json, path: string, origin: string): Meta {
   const m = pageMetaBase(d, path, origin);
   if (m.robots === "noindex,nofollow") return m;
   const segs = path.split("/").filter(Boolean).map(safeDecode);
@@ -232,6 +232,54 @@ function pageMeta(d: Json, path: string, origin: string): Meta {
     return { ...m, desc: named(name, m.desc || "") };
   }
   return m;
+}
+
+/* ---------- Page SEO (Admin > Page SEO): per-page meta description, target keywords, schema type, JSON-LD ---------- */
+const PAGE_SCHEMA_TYPES = ["WebPage", "AboutPage", "ContactPage", "CollectionPage", "Article", "NewsArticle", "BlogPosting", "Service", "LocalBusiness", "RealEstateAgent", "Product"];
+
+type PageSeo = { desc: string; kw: string[]; type: string; ld: unknown[] };
+
+/** Admin entry for this address (keys are paths such as "/", "/newsflash", "/tools/my-tool"), cleaned up. */
+function pageSeoOf(d: Json, path: string): PageSeo | null {
+  const all = d.pageSeo;
+  if (!all || typeof all !== "object" || Array.isArray(all)) return null;
+  const key = normPath(path);
+  const raw = (all as Json)[key] ?? (all as Json)[safeDecode(key)];
+  if (!raw || typeof raw !== "object") return null;
+  const desc = String(raw.desc || "").replace(/\s+/g, " ").trim().slice(0, 320);
+  const seen = new Set<string>();
+  const kw = String(raw.kw || "")
+    .split(/[,\n;]+/)
+    .map((k) => k.replace(/\s+/g, " ").trim().slice(0, 60))
+    .filter((k) => k && !seen.has(k.toLowerCase()) && seen.add(k.toLowerCase()))
+    .slice(0, 20);
+  const type = PAGE_SCHEMA_TYPES.includes(String(raw.type || "")) ? String(raw.type) : "";
+  return { desc, kw, type, ld: parseCustomLd(raw.ld) };
+}
+
+/** Custom JSON-LD pasted in the admin (with or without the <script> tags). Invalid JSON is ignored, never published. */
+function parseCustomLd(v: unknown): unknown[] {
+  let t = String(v || "").trim();
+  if (!t || t.length > 30000) return [];
+  t = t.replace(/<script\b[^>]*>/gi, "").replace(/<\/script>/gi, "").trim();
+  let j: unknown;
+  try {
+    j = JSON.parse(t);
+  } catch {
+    return [];
+  }
+  const list = Array.isArray(j) ? j : [j];
+  return list
+    .filter((o) => o && typeof o === "object" && !Array.isArray(o))
+    .slice(0, 10)
+    .map((o) => ((o as Json)["@context"] ? o : { "@context": "https://schema.org", ...(o as Json) }));
+}
+
+function pageMeta(d: Json, path: string, origin: string): Meta {
+  const m = pageMetaAuto(d, path, origin);
+  if (m.robots === "noindex,nofollow") return m;
+  const ps = pageSeoOf(d, path);
+  return ps?.desc ? { ...m, desc: ps.desc } : m;
 }
 
 // FAQ answers are rich text (HTML) or old plain text: reduce either to readable text.
@@ -455,17 +503,31 @@ function crawlNav(d: Json): string {
   return `<noscript><nav aria-label="Site pages"><ul>${li.join("")}</ul></nav></noscript>`;
 }
 
-/** Basic page markup (schema.org WebPage) so every indexable page carries structured data, not only some of them. */
-function webPageJsonLd(d: Json, m: Meta, url: string, origin: string): string {
-  return ldScript({
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    name: m.title,
-    url,
-    ...(m.desc ? { description: m.desc } : {}),
-    inLanguage: "en-PK",
-    isPartOf: { "@type": "WebSite", name: String(d.title || "Maskan Estates"), url: origin + "/" },
-  });
+/** Basic page markup (schema.org WebPage, or the type chosen in Admin > Page SEO) so every indexable page carries structured data. */
+function webPageJsonLd(d: Json, m: Meta, url: string, origin: string, ps: PageSeo | null = null): string {
+  const type = ps?.type || "WebPage";
+  const site = String(d.title || "Maskan Estates");
+  const img = m.img || absImg(d.logoImg, origin) || origin + "/logo.png";
+  const base: Json = { "@context": "https://schema.org", "@type": type, name: m.title, url, ...(m.desc ? { description: m.desc } : {}), inLanguage: "en-PK" };
+  if (ps?.kw.length) base.keywords = ps.kw.join(", ");
+  if (["Article", "NewsArticle", "BlogPosting"].includes(type)) {
+    Object.assign(base, { headline: m.title, mainEntityOfPage: url, image: [img], publisher: { "@id": origin + "/#organization" } });
+    delete base.name;
+  } else if (["Service", "LocalBusiness", "RealEstateAgent", "Product"].includes(type)) {
+    base.image = img;
+    if (type === "Service") Object.assign(base, { provider: { "@id": origin + "/#organization" }, areaServed: "Multan, Pakistan" });
+    else if (type === "Product") base.brand = { "@type": "Brand", name: site };
+    else {
+      const b = (d.biz || {}) as Json;
+      const tel = String(b.phone || PHONE_DEFAULT).replace(/[^\d+]/g, "");
+      if (tel.length >= 5) base.telephone = tel;
+      if (String(b.addr || "").trim()) base.address = { "@type": "PostalAddress", streetAddress: String(b.addr).trim() };
+    }
+  } else {
+    base.isPartOf = { "@type": "WebSite", name: site, url: origin + "/" };
+    if (ps?.kw.length) base.about = ps.kw.slice(0, 5).map((k) => ({ "@type": "Thing", name: k }));
+  }
+  return ldScript(base);
 }
 
 /** Custom head code from the admin: tags still holding a sample value (a "%page_title%" token or "/your-image-path/...") are dropped. */
@@ -473,7 +535,7 @@ function cleanHead(h: string): string {
   return h.replace(/<(meta|link)\b[^>]*>\s*/gi, (tag) => (/your-image-path|yourdomain|%[a-z_]+%/i.test(tag) ? "" : tag));
 }
 
-function seoHead(d: Json, path: string, origin: string, known = true): string {
+export function seoHead(d: Json, path: string, origin: string, known = true): string {
   const m = pageMeta(d, path, origin);
   const seo = (d.seo || {}) as Json;
   // One address per page: "/projects/" and "/projects" share the same canonical.
@@ -513,6 +575,8 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
       if (pub) out.push(`<meta property="article:published_time" content="${pub}">`);
       if (art?.cat) out.push(`<meta property="article:section" content="${esc(art.cat)}">`);
     }
+    const ps = pageSeoOf(d, cpath);
+    if (ps?.kw.length) out.push(`<meta name="keywords" content="${esc(ps.kw.join(", "))}">`);
     out.push(`<link rel="canonical" href="${esc(url)}">`);
     if (/^ca-pub-\d{10,20}$/.test(String(seo.ads || ""))) {
       out.push(
@@ -529,7 +593,10 @@ function seoHead(d: Json, path: string, origin: string, known = true): string {
       const src = first && typeof first.img === "string" ? absImg(first.img, origin) : "";
       if (src) out.push(`<link rel="preload" as="image" href="${esc(src)}" fetchpriority="high">`);
     }
-    out.push(breadcrumbJsonLd(d, fp, origin), articleJsonLd(d, fp, origin), webPageJsonLd(d, m, url, origin));
+    out.push(breadcrumbJsonLd(d, fp, origin), articleJsonLd(d, fp, origin));
+    // Your own JSON-LD (Admin > Page SEO) replaces the automatic WebPage block for that address; other blocks stay.
+    if (ps?.ld.length) out.push(...ps.ld.map((o) => ldScript(o)));
+    else out.push(webPageJsonLd(d, m, url, origin, ps));
     if (/^\/tools\/[^/]+$/.test(fp)) {
       const t = (d.boxes || []).find((x: Json) => slugify(String(x.title || "")) === safeDecode(fp.slice(7)));
       const info = t ? toolInfo(d, t) : null;

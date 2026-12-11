@@ -860,11 +860,12 @@ const PRESETS=[{n:'White & green',a:0,bg:'#f6faf7',s:'#ffffff'},{n:'Pure white',
 const fgFor=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return '#ffffff';const n=parseInt(m[1],16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>160?'#0f1917':'#ffffff'};
 
 /* ---------- save / load (draft -> live) ---------- */
-const KEYS=['homeTxt','homeIntro','title','logo','logoImg','accent','accentCustom','siteBg','surface','nav','delay','slides','boxes','docs','pages','arts','vids','vidNav','gal','galNav','projs','projCats','projNav','seo','banner','homeBody','biz','notes','perf','faqCats','faqs','faqNav','wa'];
+const KEYS=['homeTxt','homeIntro','title','logo','logoImg','accent','accentCustom','siteBg','surface','nav','delay','slides','boxes','docs','pages','arts','vids','vidNav','gal','galNav','projs','projCats','projNav','seo','pageSeo','banner','homeBody','biz','notes','perf','faqCats','faqs','faqNav','wa'];
 const pick=()=>{fixFaqSlugs();const o={};KEYS.forEach(k=>o[k]=S[k]);return o};
 const snap=()=>JSON.stringify(pick());
 let SAVED=snap(),LASTSAVE=0,SESSION_SAVED=false,bT=null,AUTOSAVE=LS.get('maskan_autosave')!=='0';
 function applyData(d){KEYS.forEach(k=>{if(d&&d[k]!==undefined)S[k]=d[k]});S.biz=Object.assign({addr:'',phone:'',email:'',reg:'',fb:'',ig:'',yt:'',x:'',li:''},(S.biz&&typeof S.biz==='object')?S.biz:{});S.homeTxt=(S.homeTxt&&typeof S.homeTxt==='object'&&!Array.isArray(S.homeTxt))?S.homeTxt:{};S.perf=Object.assign({},PERF_DEF,S.perf||{});if(d&&d.panels&&d.panels.length)ZIP_DIRTY=true;
+  if(!S.pageSeo||typeof S.pageSeo!=='object'||Array.isArray(S.pageSeo))S.pageSeo={};
   /* saved SEO settings may be missing fields: fill them so the SEO and article screens never break */
   {const sd={tpl:'%page% | %site%',desc:'',home:'',og:'',ads:'',head:''},o=(S.seo&&typeof S.seo==='object')?S.seo:{};S.seo=Object.assign({},sd,o);for(const k in sd)if(typeof S.seo[k]!=='string')S.seo[k]=sd[k];if(!S.seo.tpl.includes('%page%'))S.seo.tpl=sd.tpl}
   if(typeof S.title!=='string')S.title=String(S.title||'');
@@ -1490,6 +1491,33 @@ function sitemap(){
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(p=>`  <url><loc>${DOMAIN}${p}</loc></url>`).join('\n')+'\n</urlset>';
 }
 
+/* ---------- Page SEO (per-page meta description, keywords, schema type, JSON-LD) ---------- */
+const PSEO_TYPES=['WebPage','AboutPage','ContactPage','CollectionPage','Article','NewsArticle','BlogPosting','Service','LocalBusiness','RealEstateAgent','Product'];
+const psKey=p=>{p=String(p||'/').replace(/\/+$/,'');return p||'/'};
+const psGet=p=>{const o=S.pageSeo&&S.pageSeo[psKey(p)];return o&&typeof o==='object'?o:{}};
+const psKw=v=>{const seen={};return String(v||'').split(/[,\n;]+/).map(k=>k.replace(/\s+/g,' ').trim().slice(0,60)).filter(k=>k&&!seen[k.toLowerCase()]&&(seen[k.toLowerCase()]=1)).slice(0,20)};
+function psLd(v){let t=String(v||'').trim();if(!t)return{ok:true,list:[]};t=t.replace(/<script\b[^>]*>/gi,'').replace(/<\/script>/gi,'').trim();try{const j=JSON.parse(t),l=(Array.isArray(j)?j:[j]).filter(o=>o&&typeof o==='object'&&!Array.isArray(o));if(!l.length)return{ok:false,list:[],err:'Needs a JSON object like {"@type":"WebPage", ...}'};return{ok:true,list:l.map(o=>o['@context']?o:Object.assign({'@context':'https://schema.org'},o))}}catch(e){return{ok:false,list:[],err:String(e.message||e)}}}
+/* every address of the site that can have its own SEO fields */
+function seoPageList(){
+  const l=routes().map(r=>[r.p,r.l]);
+  (S.boxes||[]).forEach(b=>{if(b&&b.title)l.push(['/tools/'+slug(String(b.title)),'Tool: '+b.title])});
+  pubArts().forEach(a=>{if(a.slug)l.push(['/newsflash/'+a.slug,'Article: '+a.title])});
+  pubProjs().forEach(x=>l.push([projPath(x),'Project: '+x.title]));
+  pubVids().forEach(v=>{if(v.slug)l.push(['/videos/'+v.slug,'Video: '+v.title])});
+  const seen={};return l.filter(([p])=>!seen[p]&&(seen[p]=1))
+}
+function psHead(){
+  const o=psGet(location.pathname),kw=psKw(o.kw).join(', '),ld=psLd(o.ld).list;
+  return {desc:String(o.desc||'').replace(/\s+/g,' ').trim().slice(0,320),kw,ld,type:PSEO_TYPES.includes(o.type)?o.type:''}
+}
+function applyPageSeo(m){
+  const ps=S.view==='admin'?{desc:'',kw:'',ld:[]}:psHead();
+  if(ps.desc){m.desc=ps.desc}
+  setMeta('name','keywords',ps.kw);
+  document.head.querySelectorAll('script[data-pseo]').forEach(x=>x.remove());
+  ps.ld.forEach(o=>{const sc=document.createElement('script');sc.type='application/ld+json';sc.setAttribute('data-pseo','1');sc.text=JSON.stringify(o).replace(/</g,'\\u003c');document.head.appendChild(sc)})
+}
+
 /* ---------- live document head (title, description, canonical, OG, schema, AdSense) ---------- */
 function setMeta(attr,key,val){let m=document.head.querySelector(`meta[${attr}="${key}"]`);if(!val){if(m)m.remove();return}if(!m){m=document.createElement('meta');m.setAttribute(attr,key);document.head.appendChild(m)}m.setAttribute('content',val)}
 function pageMeta(){
@@ -1514,6 +1542,7 @@ function applyIcon(){const u=safeImg(S.logoImg);let l=document.head.querySelecto
 function applyHead(){
   try{applyIcon()}catch(_){}
   const m=pageMeta(),url=DOMAIN+location.pathname;
+  try{applyPageSeo(m)}catch(_){}
   document.title=m.title;
   const RB=m.robots||'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';setMeta('name','description',m.desc);setMeta('name','robots',RB);setMeta('name','googlebot',RB);
   setMeta('property','og:title',m.title);setMeta('property','og:description',m.desc);setMeta('property','og:type',m.type||'website');
@@ -1827,8 +1856,8 @@ function mountHero(){
 }
 
 /* ---------- admin views ---------- */
-const SECS=[['custom','Site customizer'],['slider','Hero slider'],['tools','HTML tool boxes'],['boxadm','Box admin panels'],['docs','Documents'],['arts','Newsflash articles'],['pcats','Project categories'],['projs','Projects'],['vids','Video library'],['gal','Image gallery'],['pages','Pages'],['faqs','FAQs'],['wa','WhatsApp button'],['reviews','Reviews'],['seo','Website SEO & AdSense'],['optim','Optimise & speed'],['check','Site check & AdSense'],['backups','Backups & history']];
-const OWNER_ONLY=['acct','backups','seo'];
+const SECS=[['custom','Site customizer'],['slider','Hero slider'],['tools','HTML tool boxes'],['boxadm','Box admin panels'],['docs','Documents'],['arts','Newsflash articles'],['pcats','Project categories'],['projs','Projects'],['vids','Video library'],['gal','Image gallery'],['pages','Pages'],['faqs','FAQs'],['wa','WhatsApp button'],['reviews','Reviews'],['seo','Website SEO & AdSense'],['pseo','Page SEO (per page)'],['optim','Optimise & speed'],['check','Site check & AdSense'],['backups','Backups & history']];
+const OWNER_ONLY=['acct','backups','seo','pseo'];
 const isOwner=()=>(S.role||'owner')==='owner';
 function field(l,path,val,o={}){const id='f-'+path.replace(/\./g,'-');return `<div class="f"><label for="${id}">${l}</label><input id="${id}" type="${o.type||'text'}" data-b="${path}" ${o.num?'data-num="1"':''} value="${esc(val)}" ${o.min!==undefined?`min="${o.min}"`:''} ${o.step?`step="${o.step}"`:''}></div>`}
 function secCustom(){
@@ -2404,6 +2433,19 @@ function secPages(){
   <div class="u30"><label class="chk"><input type="checkbox" data-b="pages.${i}.pub" ${p.pub?'checked':''}> Published</label><label class="chk"><input type="checkbox" data-b="pages.${i}.foot" ${p.foot?'checked':''}> Show in footer</label><button class="btn sm" data-act="pnav" data-i="${i}">Add to menu</button></div>
   <div><button class="btn warn sm" data-act="pdel" data-i="${i}">Delete page</button></div></div>`:''}</div>`;
 }
+function secPageSeo(){
+  const pages=seoPageList();
+  let cur=S.ui.pseo;if(!pages.some(x=>x[0]===cur))cur=pages[0][0];S.ui.pseo=cur;
+  const o=psGet(cur),ld=psLd(o.ld),kw=psKw(o.kw),done=pages.filter(x=>{const e=psGet(x[0]);return e.desc||e.kw||e.type||e.ld}).length;
+  const inp=(f,id)=>`data-pseo="${f}" id="${id}"`;
+  return `<h2>Page SEO (per page)</h2><p class="sub">Pick any page of the website and set its own meta description, target keywords and structured data (schema). Empty fields keep the automatic values. ${done} of ${pages.length} pages have custom SEO.</p>
+  <div class="f"><label for="ps-page">Page</label><select id="ps-page" data-b="ui.pseo" data-rr="1">${pages.map(([p,l])=>{const e=psGet(p),has=e.desc||e.kw||e.type||e.ld;return `<option value="${esc(p)}" ${p===cur?'selected':''}>${has?'\u2713 ':''}${esc(l)}  (${esc(p)})</option>`}).join('')}</select></div>
+  <div class="f"><label for="ps-d">Meta description (120-160 characters, shown in Google results)</label><textarea ${inp('desc','ps-d')} class="u52" maxlength="320">${esc(o.desc||'')}</textarea><span class="cnt" id="ps-dc">${String(o.desc||'').length} characters</span></div>
+  <div class="f"><label for="ps-k">Target keywords (separate with commas; first one is the main keyword)</label><textarea ${inp('kw','ps-k')} class="u52" placeholder="DHA Multan transfer fee, DHA Multan development charges">${esc(o.kw||'')}</textarea><span class="cnt" id="ps-kc">${kw.length} keyword${kw.length===1?'':'s'}</span></div>
+  <div class="f"><label for="ps-t">Page schema type</label><select ${inp('type','ps-t')}><option value="">Automatic (WebPage)</option>${PSEO_TYPES.map(t=>`<option ${o.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div class="f"><label for="ps-l">JSON-LD schema code (optional: replaces the automatic WebPage block on this page)</label><textarea ${inp('ld','ps-l')} class="u52" placeholder='{"@context":"https://schema.org","@type":"WebPage","name":"..."}' style="font-family:monospace;min-height:180px">${esc(o.ld||'')}</textarea><span class="cnt" id="ps-lc">${!String(o.ld||'').trim()?'Empty: automatic schema is used.':ld.ok?'Valid JSON-LD ('+ld.list.length+' block'+(ld.list.length===1?'':'s')+').':'Not valid JSON, so it is NOT published: '+esc(ld.err)}</span></div>
+  <p class="sub">Paste the code with or without the &lt;script type="application/ld+json"&gt; tags. Breadcrumb, Organization and FAQ schema of the page are kept. Click Save/Publish to apply.</p>`
+}
 function secSeo(){
   return `<h2>Website SEO &amp; AdSense</h2><p class="sub">These settings apply to the whole website. Every page and article builds its own title, description, canonical and social tags from them. Article-level SEO lives in each article under Newsflash articles.</p>
   <div class="g2">${field('Title template (%page% and %site%)','seo.tpl',S.seo.tpl)}${field('AdSense publisher ID','seo.ads',S.seo.ads)}</div>
@@ -2445,7 +2487,7 @@ function loginHTML(){return `<form class="login" id="login" data-lform="1"><h2>A
    <div class="err" id="lerr" role="alert"></div><button class="btn pri" type="submit">Sign in</button></form>`}
 function adminHTML(){
   if(!S.admin)return loginHTML();
-  const m={custom:secCustom,slider:secSlider,tools:secTools,boxadm:secBoxAdm,optim:secOpt,docs:secDocs,arts:secArts,pcats:secPCats,projs:secProjs,vids:secVids,gal:secGal,pages:secPages,faqs:secFaqs,wa:secWA,reviews:secReviews,seo:secSeo,bcast:secBcast,acct:secAcct,check:secCheck,backups:secBackups,media:secMedia,log:secLog,team:secTeam}[(!isOwner()&&OWNER_ONLY.includes(S.sec))||!SECS.some(x=>x[0]===S.sec)?'custom':S.sec];
+  const m={custom:secCustom,slider:secSlider,tools:secTools,boxadm:secBoxAdm,optim:secOpt,docs:secDocs,arts:secArts,pcats:secPCats,projs:secProjs,vids:secVids,gal:secGal,pages:secPages,faqs:secFaqs,wa:secWA,reviews:secReviews,seo:secSeo,pseo:secPageSeo,bcast:secBcast,acct:secAcct,check:secCheck,backups:secBackups,media:secMedia,log:secLog,team:secTeam}[(!isOwner()&&OWNER_ONLY.includes(S.sec))||!SECS.some(x=>x[0]===S.sec)?'custom':S.sec];
   return `<div class="adm"><nav class="as" aria-label="Admin sections">${SECS.filter(([k])=>isOwner()||!OWNER_ONLY.includes(k)).map(([k,l])=>`<button data-act="sec" data-k="${k}" ${k===S.sec?'aria-current="true"':''}>${l}</button>`).join('')}</nav><div class="ac">${m()}</div></div>`;
 }
 
@@ -3229,6 +3271,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const l=$('.lb');if
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.classList&&t.classList.contains('rte')){rtSync(t);return}
+  if(t.dataset.pseo){const k=psKey(S.ui.pseo),e=(S.pageSeo[k]=S.pageSeo[k]||{});e[t.dataset.pseo]=t.value;if(!e.desc&&!e.kw&&!e.type&&!String(e.ld||'').trim())delete S.pageSeo[k];
+    const c=(id,txt)=>{const n=document.getElementById(id);if(n)n.textContent=txt};
+    if(t.dataset.pseo==='desc')c('ps-dc',t.value.length+' characters');
+    if(t.dataset.pseo==='kw'){const n=psKw(t.value).length;c('ps-kc',n+' keyword'+(n===1?'':'s'))}
+    if(t.dataset.pseo==='ld'){const r=psLd(t.value);c('ps-lc',!t.value.trim()?'Empty: automatic schema is used.':r.ok?'Valid JSON-LD ('+r.list.length+' block'+(r.list.length===1?'':'s')+').':'Not valid JSON, so it is NOT published: '+r.err)}
+    return}
   if(!t.dataset.b)return;
   let v=t.type==='checkbox'?t.checked:t.value;
   if(t.dataset.pn){const [lo,hi]=t.dataset.pn.split(',').map(Number);v=Math.min(hi,Math.max(lo,+v||lo))}

@@ -146,6 +146,7 @@ const LABELS: Record<string, string> = {
   projCats: "project categories",
   projNav: "menu",
   seo: "SEO settings",
+  pageSeo: "page SEO",
   banner: "banner",
   notes: "notifications",
   perf: "speed settings",
@@ -166,7 +167,11 @@ function changedKeys(a: Json | undefined, b: Json): string {
 export function sameSeoOwnerFields(a: Json | undefined, b: Json): boolean {
   const sa = (a?.seo as Json) || {};
   const sb = (b?.seo as Json) || {};
-  return (sa.ads || "") === (sb.ads || "") && (sa.head || "") === (sb.head || "");
+  return (
+    (sa.ads || "") === (sb.ads || "") &&
+    (sa.head || "") === (sb.head || "") &&
+    JSON.stringify(a?.pageSeo ?? {}) === JSON.stringify(b?.pageSeo ?? {})
+  );
 }
 
 const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
