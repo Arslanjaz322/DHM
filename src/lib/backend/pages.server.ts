@@ -140,7 +140,7 @@ function pageMetaBase(d: Json, path: string, origin: string): Meta {
   const tpl = (t: string) => tplStr.replace("%page%", () => t).replace("%site%", () => title).replace(/%[a-z_]+%/gi, "").replace(/\s{2,}/g, " ").trim();
   // Home title: admin field if set, else site name + keywords when the name alone is too short (ideal: 50-60 characters).
   // A home title that presents the site as the official authority is replaced: this is an independent site.
-  const officialLike = (t: string) => /^\s*defen[cs]e housing authority/i.test(t);
+  const officialLike = (t: string) => /^\s*(dha\s*multan\s*(\||-|–|:)|defen[cs]e housing authority)/i.test(t) || /defen[cs]e housing authority/i.test(t);
   const homeSet = String(seo.home || "").trim();
   const homeTitle = homeSet && !officialLike(homeSet) ? homeSet : officialLike(title) || title.length < 50 ? HOME_TITLE_DEFAULT : title;
   const siteDesc = String(seo.desc || "").trim() || HOME_DESC;
