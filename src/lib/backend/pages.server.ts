@@ -121,10 +121,17 @@ const WHATSAPP_DEFAULT = "0346-8811342";
 const HOME_DESC =
   "DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.";
 
+/** Site name used in titles and schema. A name that presents the site as DHA Multan itself is replaced: this is an independent site. */
+function brandName(d: Json): string {
+  const t = String(d.title || "").trim();
+  if (!t || /^\s*(dha\s*multan|defen[cs]e housing authority)/i.test(t)) return "Dhamultan";
+  return t;
+}
+
 type Meta = { title: string; desc: string; type?: string | undefined; img?: string | undefined; robots?: string | undefined };
 
 function pageMetaBase(d: Json, path: string, origin: string): Meta {
-  const title = String(d.title || "Maskan Estates");
+  const title = brandName(d);
   const seo = (d.seo || {}) as Json;
   // Same rule as the website script: a template without %page% falls back to the default. Common alternative tokens
   // (%page_title%, %title%, %site_name%...) are understood, and no "%token%" is ever left in a title.
@@ -384,7 +391,7 @@ function isKnownPath(d: Json, rawPath: string): boolean {
 
 /** Brand schema for the home page: tells Google the site's name, logo and address. */
 function siteJsonLd(d: Json, origin: string): string[] {
-  const name = String(d.title || "Maskan Estates");
+  const name = brandName(d);
   const logo = absImg(d.logoImg, origin) || origin + "/logo.png";
   const desc = String(d.seo?.desc || "").trim();
   const orgId = origin + "/#organization";
@@ -421,6 +428,7 @@ function siteJsonLd(d: Json, origin: string): string[] {
       "@type": "WebSite",
       "@id": origin + "/#website",
       name,
+      alternateName: name === "Dhamultan" ? "Dhamultan.online" : "Dhamultan",
       url: origin + "/",
       inLanguage: "en",
       publisher: { "@id": orgId },
@@ -480,7 +488,7 @@ function articleJsonLd(d: Json, path: string, origin: string): string {
     inLanguage: "en-PK",
     ...(img ? { image: [img] } : {}),
     ...(published ? { datePublished: published } : {}),
-    publisher: { "@type": "Organization", name: String(d.title || "Maskan Estates"), url: origin + "/" },
+    publisher: { "@type": "Organization", name: brandName(d), url: origin + "/" },
   });
 }
 
@@ -506,7 +514,7 @@ function crawlNav(d: Json): string {
 /** Basic page markup (schema.org WebPage, or the type chosen in Admin > Page SEO) so every indexable page carries structured data. */
 function webPageJsonLd(d: Json, m: Meta, url: string, origin: string, ps: PageSeo | null = null): string {
   const type = ps?.type || "WebPage";
-  const site = String(d.title || "Maskan Estates");
+  const site = brandName(d);
   const img = m.img || absImg(d.logoImg, origin) || origin + "/logo.png";
   const base: Json = { "@context": "https://schema.org", "@type": type, name: m.title, url, ...(m.desc ? { description: m.desc } : {}), inLanguage: "en-PK" };
   if (ps?.kw.length) base.keywords = ps.kw.join(", ");
@@ -544,7 +552,7 @@ export function seoHead(d: Json, path: string, origin: string, known = true): st
   const isAdmin = m.robots === "noindex,nofollow" || !known;
   const out = [
     `<meta name="robots" content="${!known ? "noindex,follow" : m.robots || ROBOTS_INDEX}">`,
-    `<meta property="og:site_name" content="${esc(d.title)}">`,
+    `<meta property="og:site_name" content="${esc(brandName(d))}">`,
     `<meta property="og:type" content="${m.type || "website"}">`,
     `<meta property="og:title" content="${esc(m.title)}">`,
     `<meta property="og:description" content="${esc(m.desc)}">`,
@@ -559,8 +567,8 @@ export function seoHead(d: Json, path: string, origin: string, known = true): st
     const img = m.img || absImg(d.logoImg, origin) || origin + "/logo.png";
     out.push(
       `<meta name="googlebot" content="${m.robots || ROBOTS_INDEX}">`,
-      `<meta name="author" content="${esc(d.title)}">`,
-      `<meta name="application-name" content="${esc(d.title)}">`,
+      `<meta name="author" content="${esc(brandName(d))}">`,
+      `<meta name="application-name" content="${esc(brandName(d))}">`,
       `<meta name="format-detection" content="telephone=no">`,
       `<meta property="og:locale" content="en_PK">`,
       `<meta name="twitter:title" content="${esc(m.title)}">`,
@@ -636,7 +644,7 @@ export function seoHead(d: Json, path: string, origin: string, known = true): st
 function staticContent(d: Json, path: string, origin: string): string {
   const segs = path.split("/").filter(Boolean).map(safeDecode);
   const [a, b] = segs;
-  const site = String(d.title || "Maskan Estates");
+  const site = brandName(d);
   const lines = (v: unknown): string => {
     const t = faqText(v);
     return t
@@ -843,7 +851,7 @@ export async function renderSite(request: Request): Promise<Response> {
 
   html = html.replace(
     "</title>",
-    '</title>\n<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    '</title>\n<link rel="icon" href="/favicon.ico?v=3" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png?v=3">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">',
   );
   // The plain-text copy of the page is for search engines and browsers without JavaScript. Visitors never see it flash
   // before the website draws itself: it is visually hidden (still in the HTML), and shown again when scripts are off.
@@ -950,7 +958,7 @@ export async function renderLlms(request: Request): Promise<Response> {
   const origin = new URL(request.url).origin;
   const site = await readSiteCached().catch(() => null);
   const d = (site?.data ? (adminKeyConfigured() ? publicView(site.data) : site.data) : {}) as Json;
-  const name = String(d.title || "Dhamultan");
+  const name = brandName(d);
   const seo = (d.seo || {}) as Json;
   const summary = String(seo.desc || "").trim() || HOME_DESC;
   const line = (t: unknown, p: string, note?: string) => {
