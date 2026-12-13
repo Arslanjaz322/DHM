@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://sitemaps.org">
-  <!-- Homepage & Core Pages -->
+  <!-- Homepage & Core Sections -->
   <url>
     <loc>https://dhamultan.online</loc>
     <lastmod>2026-10-12</lastmod>
@@ -89,6 +89,6 @@
   </url>
   <url>
     <loc>https://dhamultan.online</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-10-12</lastmod>
   </url>
 </urlset>
