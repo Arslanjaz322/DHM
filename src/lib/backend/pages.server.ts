@@ -76,15 +76,16 @@ export function serveAppCss(request: Request): Response {
     },
   });
 }
-import { categoryCover, projectCategories, projectCover, projectPath, publishedProjects } from "./projects.server";
+import { categoryCover, projectCategories, projectCover, projectPath, projectSitemapPaths, publishedProjects } from "./projects.server";
 import { adminKeyConfigured } from "./auth.server";
 import { publicView, readSiteCached } from "./site-data.server";
 import { toolInfo } from "./tool-info";
+import { PAGE_COPY_DEFAULT, cleanRich, pageCopyFor } from "./page-copy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form site JSON
 type Json = any;
 
-export const esc = (s: unknown) =>
+const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const plain = (s: unknown) =>
@@ -94,7 +95,7 @@ const plain = (s: unknown) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export const slugify = (v: string) =>
+const slugify = (v: string) =>
   v
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -114,8 +115,8 @@ function absImg(u: unknown, origin: string): string {
 const ROBOTS_INDEX = "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1";
 
 const HOME_KEYWORDS = "DHA Multan Development Charges & Plot Owners";
-const HOME_TITLE_DEFAULT = "Unofficial DHA Multan Transfer Fee Calculator & Tools | Dhamultan";
-const HOME_H1_DEFAULT = "Unofficial DHA Multan Transfer Fee Calculator and Document Tools";
+const HOME_TITLE_DEFAULT = "DHA Multan Plot Updates, Charges & Free Tools | DHAMULTAN";
+const HOME_H1_DEFAULT = "DHA Multan Plot Updates, Development Charges and Free Property Tools";
 const PHONE_DEFAULT = "061-4554790";
 const WHATSAPP_DEFAULT = "0346-8811342";
 const HOME_DESC =
@@ -124,7 +125,7 @@ const HOME_DESC =
 /** Site name used in titles and schema. A name that presents the site as DHA Multan itself is replaced: this is an independent site. */
 function brandName(d: Json): string {
   const t = String(d.title || "").trim();
-  if (!t || /^\s*(dha\s*multan|defen[cs]e housing authority)/i.test(t)) return "Dhamultan";
+  if (!t || /^\s*(dha\s+multan|defen[cs]e housing authority)/i.test(t)) return "DHAMULTAN";
   return t;
 }
 
@@ -140,7 +141,7 @@ function pageMetaBase(d: Json, path: string, origin: string): Meta {
   const tpl = (t: string) => tplStr.replace("%page%", () => t).replace("%site%", () => title).replace(/%[a-z_]+%/gi, "").replace(/\s{2,}/g, " ").trim();
   // Home title: admin field if set, else site name + keywords when the name alone is too short (ideal: 50-60 characters).
   // A home title that presents the site as the official authority is replaced: this is an independent site.
-  const officialLike = (t: string) => /^\s*(dha\s*multan\s*(\||-|–|:)|defen[cs]e housing authority)/i.test(t) || /defen[cs]e housing authority/i.test(t);
+  const officialLike = (t: string) => /^\s*defen[cs]e housing authority/i.test(t);
   const homeSet = String(seo.home || "").trim();
   const homeTitle = homeSet && !officialLike(homeSet) ? homeSet : officialLike(title) || title.length < 50 ? HOME_TITLE_DEFAULT : title;
   const siteDesc = String(seo.desc || "").trim() || HOME_DESC;
@@ -176,7 +177,7 @@ function pageMetaBase(d: Json, path: string, origin: string): Meta {
       };
     }
     // A projects hub with nothing published is a thin page: keep it out of search results until it has real content.
-    return { ...def, title: tpl("Projects"), desc: `Projects by ${title}: photos and details, grouped by category.`, ...(publishedProjects(d).length ? {} : { robots: "noindex,follow" }) };
+    return { ...def, title: tpl("Projects"), desc: `Projects by ${title}: photos and details, grouped by category.`, ...(publishedProjects(d).length || pageCopyFor(d, "/projects") ? {} : { robots: "noindex,follow" }) };
   }
   if (a === "videos" && b) {
     const v = (d.vids || []).find((x: Json) => x.slug === b);
@@ -290,7 +291,7 @@ function pageMeta(d: Json, path: string, origin: string): Meta {
 }
 
 // FAQ answers are rich text (HTML) or old plain text: reduce either to readable text.
-export const faqText = (v: unknown): string => {
+const faqText = (v: unknown): string => {
   let s = String(v ?? "");
   if (/^\s*<(p|h[1-6]|ul|ol|div|blockquote|table|hr)[\s>/]/i.test(s)) {
     s = s
@@ -355,7 +356,7 @@ const normPath = (p: string): string => p.replace(/\/+$/, "") || "/";
 const ldScript = (o: unknown): string => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 
 /** Only a real calendar date (2026-11-14 or 2026-11-14T10:00:00Z) is passed on; anything else is left out. */
-export const isoDate = (v: unknown): string | undefined => {
+const isoDate = (v: unknown): string | undefined => {
   const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? "").trim());
   return m && !Number.isNaN(Date.parse(m[1]!)) ? m[1] : undefined;
 };
@@ -378,7 +379,7 @@ function isKnownPath(d: Json, rawPath: string): boolean {
   if (a === "projects" && n === 2) return projectCategories(d).some((x) => x.slug === b);
   if (a === "projects" && n === 3) return publishedProjects(d).some((x: Json) => x.slug === c);
   if (a === "videos" && n === 2) return (d.vids || []).some((x: Json) => x && x.pub && x.slug === b);
-  if (a === "featured" && n === 2) return (d.slides || []).some((x: Json) => x && x.slug === b);
+  if (a === "featured" && n === 2) return (d.slides || []).some((x: Json) => x && x.slug === b && String(x.t || "").trim());
   if (a === "faqs" && n === 2) {
     const ok = new Set((d.faqCats || []).filter((x: Json) => x && x.pub !== false).map((x: Json) => String(x.id)));
     return (d.faqs || []).some(
@@ -428,7 +429,7 @@ function siteJsonLd(d: Json, origin: string): string[] {
       "@type": "WebSite",
       "@id": origin + "/#website",
       name,
-      alternateName: name === "Dhamultan" ? "Dhamultan.online" : "Dhamultan",
+      alternateName: name.toUpperCase() === "DHAMULTAN" ? "Dhamultan.online" : "DHAMULTAN",
       url: origin + "/",
       inLanguage: "en",
       publisher: { "@id": orgId },
@@ -586,6 +587,7 @@ export function seoHead(d: Json, path: string, origin: string, known = true): st
     const ps = pageSeoOf(d, cpath);
     if (ps?.kw.length) out.push(`<meta name="keywords" content="${esc(ps.kw.join(", "))}">`);
     out.push(`<link rel="canonical" href="${esc(url)}">`);
+    out.push(`<link rel="sitemap" type="application/xml" title="Sitemap" href="${esc(origin)}/sitemap.xml">`);
     if (/^ca-pub-\d{10,20}$/.test(String(seo.ads || ""))) {
       out.push(
         `<script id="adsbygoogle-js" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(seo.ads)}" crossorigin="anonymous"></script>`,
@@ -658,7 +660,14 @@ function staticContent(d: Json, path: string, origin: string): string {
   const li = (items: string[]) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
   const arts = (d.arts || []).filter((x: Json) => x && x.pub && x.slug && x.title);
   const artLi = (list: Json[]) => list.map((x) => `${link("/newsflash/" + x.slug, x.title)}${x.date ? ` (${esc(isoDate(x.date) || x.date)})` : ""}${x.sum ? " - " + esc(plain(x.sum)) : ""}`);
-  const wrap = (h1: string, inner: string) => `<main id="seo-static"><h1>${esc(h1)}</h1>${inner}</main>`;
+  const copyPath = normPath(path);
+  const copyHtml = (): string => {
+    // Same rule as the page script: no extra text on the home page (it has its own), tool pages or single articles.
+    if (copyPath === "/" || a === "tools" || (a === "newsflash" && b)) return "";
+    const t = pageCopyFor(d, copyPath);
+    return t ? `<section class="pgcopy">${cleanRich(t)}</section>` : "";
+  };
+  const wrap = (h1: string, inner: string) => `<main id="seo-static"><h1>${esc(h1)}</h1>${inner}${copyHtml()}</main>`;
 
   if (!segs.length) {
     const seo = (d.seo || {}) as Json;
@@ -675,7 +684,8 @@ function staticContent(d: Json, path: string, origin: string): string {
       lines(d.homeIntro) +
         (toolLi.length ? `<h2>${esc(String(d.homeTxt?.tools || "").trim() || "Property tools")}</h2>${li(toolLi)}` : "") +
         (featured.length ? `<h2>Featured</h2>${li(featured.slice(0, 20).map((x: Json) => link("/featured/" + x.slug, x.t) + (x.s ? " - " + esc(plain(x.s)) : "")))}` : "") +
-        (latest.length ? `<h2>${esc(String(d.homeTxt?.news || "").trim() || "Latest Newsflash")}</h2>${li(artLi(latest))}` : ""),
+        (latest.length ? `<h2>${esc(String(d.homeTxt?.news || "").trim() || "Latest Newsflash")}</h2>${li(artLi(latest))}` : "") +
+        `<section class="home-about">${cleanRich(String(d.homeBody || "").trim() || pageCopyFor(d, "/"))}</section>`,
     );
   }
   if (a === "featured" && b) {
@@ -750,7 +760,7 @@ function staticContent(d: Json, path: string, origin: string): string {
 }
 
 const DEFAULT_TAGS =
-  '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">\n<meta property="og:type" content="website">\n<meta property="og:title" content="DHA Multan Development Charges &amp; Plot Owners | Dhamultan">\n<meta property="og:description" content="DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.">\n<meta name="twitter:card" content="summary">';
+  '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">\n<meta property="og:type" content="website">\n<meta property="og:title" content="DHA Multan Plot Updates, Charges &amp; Free Tools | DHAMULTAN">\n<meta property="og:description" content="DHA Multan development charges, relief scheme 2026 updates and plot prices. Free calculators, property news and guides for plot owners in Multan.">\n<meta name="twitter:card" content="summary">';
 
 /**
  * Optional: set the CANONICAL_HOST variable in Cloudflare (for example www.dhamultan.online) and every
@@ -759,8 +769,17 @@ const DEFAULT_TAGS =
  */
 export function hostRedirect(request: Request): Response | null {
   const want = String(globalThis.process?.env?.CANONICAL_HOST || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  if (!want || !/^[a-z0-9.-]+(:\d+)?$/.test(want)) return null;
   const url = new URL(request.url);
+  if (!want) {
+    // No CANONICAL_HOST set: "www.example.com" is sent to "example.com" with a 301, so Google never sees two copies of the site.
+    if (url.hostname.startsWith("www.") && url.hostname.split(".").length >= 3 && !/\.(workers|pages)\.dev$/.test(url.hostname)) {
+      url.protocol = "https:";
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
+    return null;
+  }
+  if (!/^[a-z0-9.-]+(:\d+)?$/.test(want)) return null;
   if (url.host.toLowerCase() === want || url.hostname === "localhost") return null;
   url.protocol = "https:";
   url.host = want;
@@ -800,7 +819,9 @@ async function getBoot(): Promise<{ site: Awaited<ReturnType<typeof readSiteCach
   if (!bootMemo || bootMemo.key !== key) {
     const base: Json = locked ? publicView(site.data) : site.data;
     // Each tool gets its generated answer / how-to / FAQs / date, so the page script shows exactly what crawlers read.
-    const v: Json = Array.isArray(base?.boxes) ? { ...base, boxes: base.boxes.map((b: Json) => (b && b.title ? { ...b, info: toolInfo(base, b) } : b)) } : base;
+    const withInfo: Json = Array.isArray(base?.boxes) ? { ...base, boxes: base.boxes.map((b: Json) => (b && b.title ? { ...b, info: toolInfo(base, b) } : b)) } : base;
+    // Built-in page text (src/lib/backend/page-copy.ts): the page script shows the same text that is written into the HTML.
+    const v: Json = { ...withInfo, pageCopyDef: PAGE_COPY_DEFAULT };
     const boot = JSON.stringify({ data: v, savedAt: site.savedAt })
       .replace(/</g, "\\u003c")
       .replace(/\u2028/g, "\\u2028")
@@ -868,7 +889,7 @@ export async function renderSite(request: Request): Promise<Response> {
       "<noscript><style>#seo-static{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}</style></noscript>",
   );
   if (view) {
-    const m: Meta = known ? pageMeta(view, path, origin) : { title: "Page not found | " + String(view.title || "Maskan Estates"), desc: "", robots: "noindex,follow" };
+    const m: Meta = known ? pageMeta(view, path, origin) : { title: "Page not found | " + String(view.title || "DHAMULTAN"), desc: "", robots: "noindex,follow" };
     html = html
       .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(m.title)}</title>`)
       .replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${esc(m.desc)}">`)
@@ -884,6 +905,13 @@ export async function renderSite(request: Request): Promise<Response> {
       : html.replace("</body>", () => bootTag + "</body>");
   } else {
     html = html.replace("<!--SEO-HEAD-->", isAdmin ? '<meta name="robots" content="noindex,nofollow">' : DEFAULT_TAGS);
+    // Even before any site data is saved, the page must have a heading and real text for search engines.
+    if (!isAdmin)
+      html = html.replace(
+        '<div class="frame" id="frame"></div>',
+        () =>
+          `<div class="frame" id="frame"><main id="seo-static"><h1>${esc(HOME_H1_DEFAULT)}</h1>${cleanRich(PAGE_COPY_DEFAULT["/"] || "")}<ul><li><a href="/newsflash">Newsflash</a></li><li><a href="/projects">Projects</a></li><li><a href="/doc">Documents</a></li><li><a href="/faqs">FAQs</a></li><li><a href="/contact">Contact</a></li></ul></main></div>`,
+      );
   }
 
   if (path === "/tools" || path.startsWith("/tools/")) html = stripAppSchema(html);
@@ -903,6 +931,63 @@ export async function renderSite(request: Request): Promise<Response> {
   if (isAdmin) headers["x-robots-tag"] = "noindex, nofollow";
   else if (!known) headers["x-robots-tag"] = "noindex";
   return new Response(request.method === "HEAD" ? null : html, { status: known ? 200 : 404, headers });
+}
+
+export async function renderSitemap(request: Request): Promise<Response> {
+  const moved = hostRedirect(request);
+  if (moved) return moved;
+  const origin = canonicalOrigin(new URL(request.url));
+  const site = await readSiteCached().catch(() => null);
+  const d = (site?.data ? (adminKeyConfigured() ? publicView(site.data) : site.data) : {}) as Json;
+  // Date the site content was last saved: the honest "last modified" for pages that have no date of their own.
+  const savedDate = site?.savedAt && Number(site.savedAt) > 1e11 ? new Date(Number(site.savedAt)).toISOString().slice(0, 10) : undefined;
+  type Entry = { lastmod?: string | undefined; freq: string; prio: string; imgs: { loc: string; title?: string }[] };
+  const entries = new Map<string, Entry>();
+  const add = (p: string, freq = "monthly", prio = "0.6", lastmod?: string, imgs: (string | { loc: string; title?: string })[] = []) => {
+    if (entries.has(p)) return;
+    const list: { loc: string; title?: string }[] = [];
+    for (const im of imgs) {
+      const o = typeof im === "string" ? { loc: im } : im;
+      const loc = absImg(o.loc, origin);
+      if (loc && !list.some((x) => x.loc === loc)) list.push({ ...o, loc });
+    }
+    entries.set(p, { lastmod, freq, prio, imgs: list.slice(0, 20) });
+  };
+  const newest = (list: Json[]): string | undefined =>
+    list.map((x) => isoDate(x?.date)).filter(Boolean).sort().pop() as string | undefined;
+  const pubArts = (d.arts || []).filter((a: Json) => a && a.pub && a.slug);
+  const lastNews = newest(pubArts) || savedDate;
+  const slideImgs = ((d.slides || []) as Json[]).map((x) => x?.img).filter((u) => typeof u === "string" && u);
+  add("/", "daily", "1.0", lastNews, [d.logoImg, ...slideImgs.slice(0, 5)].filter(Boolean));
+  add("/newsflash", "daily", "0.9", lastNews, pubArts.slice(0, 10).map((a: Json) => ({ loc: a.img, title: String(a.title || "") })));
+  add("/doc", "monthly", "0.7", savedDate);
+  // Listing pages now carry real text, so they are always listed (even before the first project is published).
+  for (const pth of projectSitemapPaths(d)) add(pth, pth === "/projects" ? "weekly" : "monthly", pth === "/projects" ? "0.8" : "0.7", savedDate);
+  if ((d.vids || []).some((v: Json) => v && v.pub && v.url)) add("/videos", "weekly", "0.6", savedDate);
+  if ((d.gal || []).some((g: Json) => g && g.pub && g.img)) add("/gallery", "weekly", "0.5", savedDate, (d.gal || []).filter((g: Json) => g && g.pub && g.img).map((g: Json) => ({ loc: g.img, title: String(g.alt || g.t || "") })));
+  if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) add("/faqs", "weekly", "0.8", savedDate);
+  for (const f of d.faqs || []) if (f && f.pub !== false && f.hide === true && f.slug && String(f.q || "").trim() && faqText(f.a)) add("/faqs/" + f.slug, "monthly", "0.5", savedDate);
+  for (const b of d.boxes || []) if (b.title && !(b.ext && b.extm !== "embed")) add("/tools/" + slugify(String(b.title)), "monthly", "0.9", savedDate);
+  for (const a of pubArts) add("/newsflash/" + a.slug, "weekly", "0.8", isoDate(a.date) || savedDate, [{ loc: a.img, title: String(a.title || "") }]);
+  for (const v of d.vids || []) if (v.pub && v.slug) add("/videos/" + v.slug, "monthly", "0.5", isoDate(v.date) || savedDate, [{ loc: v.thumb, title: String(v.title || "") }]);
+  for (const f of d.slides || []) if ((f.lk || "page") === "page" && f.slug && String(f.t || "").trim()) add("/featured/" + f.slug, "monthly", "0.6", savedDate, [{ loc: f.img, title: String(f.t || "") }]);
+  for (const p of publishedProjects(d)) add(projectPath(d, p), "monthly", "0.6", savedDate, [projectCover(p), ...((Array.isArray(p.imgs) ? p.imgs : []) as string[])]);
+  // About, Contact, policies and other text pages
+  for (const p of d.pages || []) if (p && p.pub && p.kind !== "link" && p.slug) add("/" + p.slug, ["about", "contact"].includes(p.slug) ? "monthly" : "yearly", ["about", "contact"].includes(p.slug) ? "0.6" : "0.3", savedDate);
+  const body = [...entries]
+    .map(([pth, e]) => {
+      const imgs = e.imgs
+        .map((im) => `<image:image><image:loc>${esc(im.loc)}</image:loc>${im.title ? `<image:title>${esc(im.title.slice(0, 200))}</image:title>` : ""}</image:image>`)
+        .join("");
+      return `  <url><loc>${esc(origin + encodeURI(pth))}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}<changefreq>${e.freq}</changefreq><priority>${e.prio}</priority>${imgs}</url>`;
+    })
+    .join("\n");
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' +
+    body +
+    "\n</urlset>\n";
+  return new Response(request.method === "HEAD" ? null : xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
 /** robots.txt is built per request so the Sitemap line always carries the live domain. */

@@ -59,13 +59,18 @@ File: src/lib/backend/pages.server.ts, public/*
 - Stored in the site JSON as `pageSeo` (key = page path). Changing it is an owner-only change (like AdSense / head code).
 Files: src/lib/backend/pages.server.ts, src/lib/backend/site-data.server.ts, src/legacy/site.html, src/test/page-seo.test.ts
 
-## Step 9 - Sitemap moved to its own file (automatic)
-- New file src/lib/backend/sitemap.server.ts holds the whole sitemap. Nothing is stored: it is built from the published
-  site data on every request, so anything you add, publish, unpublish or delete in the admin panel is reflected within ~1 minute.
-- /sitemap.xml is now an index; it lists /sitemap-pages.xml, -news, -videos, -tools, -projects, -faqs (only those that have pages).
-  Submit only /sitemap.xml in Google Search Console.
-- Article and project pictures are included (Google Images); lastmod is sent only when the item has a real date.
-- To change behaviour edit SETTINGS at the top of the file (split on/off, cache seconds, images, excluded addresses);
-  to add a new kind of page add one entry to GROUPS.
-- Test: src/test/sitemap.test.ts. Old renderSitemap() was removed from pages.server.ts; routing is in src/routes/$.tsx.
-Files: src/lib/backend/sitemap.server.ts (new), pages.server.ts, src/routes/$.tsx, src/test/sitemap.test.ts
+## Step 9 - Final SEO + rebrand pass (Maskan Estates -> DHAMULTAN)
+- Brand: every visible "Maskan Estates" is now DHAMULTAN (default site name, sample About/Contact, legal text, tab title, doc editor,
+  backup file names). A site named "DHAMULTAN" is no longer rewritten to "Dhamultan" in titles. Internal browser-storage keys
+  (maskan_akey, maskan_site ...) and the backup format id `maskan-site-backup` were kept so existing sessions and old backups still work.
+- Removed the home title "Unofficial DHA Multan Transfer Fee Calculator & Tools | Dhamultan" (page template, server default and script default).
+  New home title: "DHA Multan Plot Updates, Charges & Free Tools | DHAMULTAN". Home H1 default changed to match.
+- Low word count / low text-HTML ratio: new src/lib/backend/page-copy.ts holds 250-560 words of real text for Home, /newsflash, /doc,
+  /contact, /projects and the three project categories. The same text is written into the server HTML and shown to visitors under the page
+  (class .pgcopy). Override any of it with `pageCopy["/path"]` in the site JSON; the home text is still the admin "Home page text" field.
+  The home page's static HTML now includes that text (it was missing before, which is why the home page counted only ~80 words).
+- Missing H1: the www host served an empty shell without a heading. www.* now 301-redirects to the bare domain (unless CANONICAL_HOST
+  is set), and the no-data fallback page now has an H1 and text.
+- Sitemap: always lists the Projects hub and categories, adds lastmod to every URL, changefreq/priority, image entries (logo, slides,
+  article, project and gallery pictures), uses the canonical domain, skips untitled featured pages; `<link rel="sitemap">` added to every page.
+- Data: data/dhamultan-site-2026-12-13.json is the Maskan backup cleaned and merged with these changes (restore it in Admin > Backups).

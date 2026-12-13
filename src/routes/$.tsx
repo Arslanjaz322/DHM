@@ -38,8 +38,8 @@ async function handle(request: Request): Promise<Response> {
     const { renderLlms } = await import("@/lib/backend/pages.server");
     return renderLlms(request);
   }
-  if (/^\/sitemap(-[a-z]+)?\.xml$/.test(path)) {
-    const { renderSitemap } = await import("@/lib/backend/sitemap.server");
+  if (path === "/sitemap.xml") {
+    const { renderSitemap } = await import("@/lib/backend/pages.server");
     return renderSitemap(request);
   }
   if (path === "/app.html" || path === "/index.html") {
