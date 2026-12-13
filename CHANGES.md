@@ -58,3 +58,14 @@ File: src/lib/backend/pages.server.ts, public/*
   Breadcrumb, Organization, FAQ and article schema stay.
 - Stored in the site JSON as `pageSeo` (key = page path). Changing it is an owner-only change (like AdSense / head code).
 Files: src/lib/backend/pages.server.ts, src/lib/backend/site-data.server.ts, src/legacy/site.html, src/test/page-seo.test.ts
+
+## Step 9 - Sitemap moved to its own file (automatic)
+- New file src/lib/backend/sitemap.server.ts holds the whole sitemap. Nothing is stored: it is built from the published
+  site data on every request, so anything you add, publish, unpublish or delete in the admin panel is reflected within ~1 minute.
+- /sitemap.xml is now an index; it lists /sitemap-pages.xml, -news, -videos, -tools, -projects, -faqs (only those that have pages).
+  Submit only /sitemap.xml in Google Search Console.
+- Article and project pictures are included (Google Images); lastmod is sent only when the item has a real date.
+- To change behaviour edit SETTINGS at the top of the file (split on/off, cache seconds, images, excluded addresses);
+  to add a new kind of page add one entry to GROUPS.
+- Test: src/test/sitemap.test.ts. Old renderSitemap() was removed from pages.server.ts; routing is in src/routes/$.tsx.
+Files: src/lib/backend/sitemap.server.ts (new), pages.server.ts, src/routes/$.tsx, src/test/sitemap.test.ts

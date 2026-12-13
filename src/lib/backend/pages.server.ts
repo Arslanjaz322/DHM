@@ -76,7 +76,7 @@ export function serveAppCss(request: Request): Response {
     },
   });
 }
-import { categoryCover, projectCategories, projectCover, projectPath, projectSitemapPaths, publishedProjects } from "./projects.server";
+import { categoryCover, projectCategories, projectCover, projectPath, publishedProjects } from "./projects.server";
 import { adminKeyConfigured } from "./auth.server";
 import { publicView, readSiteCached } from "./site-data.server";
 import { toolInfo } from "./tool-info";
@@ -84,7 +84,7 @@ import { toolInfo } from "./tool-info";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form site JSON
 type Json = any;
 
-const esc = (s: unknown) =>
+export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const plain = (s: unknown) =>
@@ -94,7 +94,7 @@ const plain = (s: unknown) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const slugify = (v: string) =>
+export const slugify = (v: string) =>
   v
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -290,7 +290,7 @@ function pageMeta(d: Json, path: string, origin: string): Meta {
 }
 
 // FAQ answers are rich text (HTML) or old plain text: reduce either to readable text.
-const faqText = (v: unknown): string => {
+export const faqText = (v: unknown): string => {
   let s = String(v ?? "");
   if (/^\s*<(p|h[1-6]|ul|ol|div|blockquote|table|hr)[\s>/]/i.test(s)) {
     s = s
@@ -355,7 +355,7 @@ const normPath = (p: string): string => p.replace(/\/+$/, "") || "/";
 const ldScript = (o: unknown): string => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 
 /** Only a real calendar date (2026-11-14 or 2026-11-14T10:00:00Z) is passed on; anything else is left out. */
-const isoDate = (v: unknown): string | undefined => {
+export const isoDate = (v: unknown): string | undefined => {
   const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? "").trim());
   return m && !Number.isNaN(Date.parse(m[1]!)) ? m[1] : undefined;
 };
@@ -903,38 +903,6 @@ export async function renderSite(request: Request): Promise<Response> {
   if (isAdmin) headers["x-robots-tag"] = "noindex, nofollow";
   else if (!known) headers["x-robots-tag"] = "noindex";
   return new Response(request.method === "HEAD" ? null : html, { status: known ? 200 : 404, headers });
-}
-
-export async function renderSitemap(request: Request): Promise<Response> {
-  const moved = hostRedirect(request);
-  if (moved) return moved;
-  const origin = new URL(request.url).origin;
-  const site = await readSiteCached().catch(() => null);
-  const d = (site?.data ? (adminKeyConfigured() ? publicView(site.data) : site.data) : {}) as Json;
-  // path -> last-modified date (only where the site really records one)
-  const paths = new Map<string, string | undefined>();
-  const add = (p: string, lastmod?: string) => {
-    if (!paths.has(p)) paths.set(p, lastmod);
-  };
-  for (const p of ["/", "/newsflash", "/doc"]) add(p);
-  // Empty listing pages stay out of the sitemap (they would be thin pages).
-  if ((d.vids || []).some((v: Json) => v && v.pub && v.url)) add("/videos");
-  if ((d.gal || []).some((g: Json) => g && g.pub && g.img)) add("/gallery");
-  for (const p of d.pages || []) if (p.pub && p.kind !== "link" && p.slug) add("/" + p.slug);
-  for (const b of d.boxes || []) if (b.title && !(b.ext && b.extm !== "embed")) add("/tools/" + slugify(String(b.title)));
-  for (const a of d.arts || []) if (a.pub && a.slug) add("/newsflash/" + a.slug, isoDate(a.date));
-  for (const v of d.vids || []) if (v.pub && v.slug) add("/videos/" + v.slug, isoDate(v.date));
-  for (const p of projectSitemapPaths(d)) if (p !== "/projects" || publishedProjects(d).length) add(p);
-  if ((d.faqs || []).some((f: Json) => f && f.pub !== false && f.hide !== true && String(f.q || "").trim() && faqText(f.a))) add("/faqs");
-  for (const f of d.faqs || []) if (f && f.pub !== false && f.hide === true && f.slug && String(f.q || "").trim() && faqText(f.a)) add("/faqs/" + f.slug);
-  for (const f of d.slides || []) if ((f.lk || "page") === "page" && f.slug) add("/featured/" + f.slug);
-  const xml =
-    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    [...paths]
-      .map(([p, lm]) => `  <url><loc>${esc(origin + encodeURI(p))}</loc>${lm ? `<lastmod>${lm}</lastmod>` : ""}</url>`)
-      .join("\n") +
-    "\n</urlset>\n";
-  return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
 /** robots.txt is built per request so the Sitemap line always carries the live domain. */
